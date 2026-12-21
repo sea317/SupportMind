@@ -1,0 +1,107 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+
+const examples = [
+  { product: 'X7 扩展坞', question: '我的 X7 USB-C 扩展坞连接显示器没有画面，怎么办？' },
+  { product: 'C65 充电器', question: 'C65 充电器连接两台设备后，笔记本充电变慢了，为什么？' },
+  { product: '售后服务', question: '故障排查后还是无法使用，提交售后工单需要哪些信息？' },
+]
+const question = ref('')
+const asked = ref('')
+const result = ref(null)
+const busy = ref(false)
+const error = ref('')
+const health = ref(null)
+const docs = ref([])
+const serviceError = ref('')
+const topK = ref(3)
+const sources = computed(() => result.value?.sources ?? [])
+const isReady = computed(() => question.value.trim().length >= 2 && !busy.value && health.value?.status === 'ok')
+const modeLabel = computed(() => health.value?.mode === 'milvus' ? 'Milvus + 大模型' : health.value?.mode === 'demo' ? '本地演示' : '未连接')
+
+async function readJson(url, options) {
+  const response = await fetch(url, options)
+  let body
+  try { body = await response.json() } catch { throw new Error('服务返回了无效响应，请确认后端已启动。') }
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : '请求失败，请检查输入或后端服务。')
+  return body
+}
+async function initialize() {
+  serviceError.value = ''
+  try {
+    const [state, catalog] = await Promise.all([readJson('/api/health'), readJson('/api/documents')])
+    health.value = state
+    docs.value = catalog
+  } catch {
+    health.value = null
+    serviceError.value = '无法连接后端。请启动 FastAPI（8000 端口），然后重新连接。'
+  }
+}
+function choose(text) { question.value = text }
+async function send() {
+  if (!isReady.value) return
+  const text = question.value.trim()
+  busy.value = true
+  error.value = ''
+  asked.value = text
+  result.value = null
+  try {
+    result.value = await readJson('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: text, top_k: topK.value }),
+    })
+  } catch (e) { error.value = e.message || '提交失败，请重试。' }
+  finally { busy.value = false }
+}
+onMounted(initialize)
+</script>
+
+<template>
+  <header class="topbar">
+    <div class="identity"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>SupportMind</strong><span class="bar-divider"></span><span class="context">售后知识工作台</span></div>
+    <div class="service"><span class="light" :class="{ connected: health }"></span>{{ modeLabel }}<button v-if="!health" class="reconnect" @click="initialize">重新连接</button></div>
+  </header>
+  <main class="workspace">
+    <aside class="library">
+      <p class="side-label">工作台</p>
+      <div class="nav-item"><span class="nav-icon" aria-hidden="true">≡</span> 产品咨询 <span class="active-dot"></span></div>
+      <div class="side-heading"><h2>知识来源</h2><span>{{ docs.length }} 份</span></div>
+      <div v-for="doc in docs" :key="doc.filename" class="document">
+        <div class="file-icon" aria-hidden="true">MD</div><div><span>{{ doc.title.replace('（虚构产品）', '').replace('（虚构企业）', '') }}</span><small>{{ doc.chunk_count }} 个片段</small></div>
+      </div>
+      <p v-if="!docs.length" class="small muted">等待知识库加载</p>
+      <div class="library-foot"><strong>项目演示数据</strong><p>本知识库中的产品及售后规则均为虚构，仅供开发测试。</p></div>
+    </aside>
+    <section class="consultation">
+      <div class="section-head"><div><div class="stage">版本 0.1 / 单轮问答</div><h1>产品问题诊断</h1><p>根据说明书与售后知识定位问题，核对回答依据。</p></div></div>
+      <div v-if="serviceError" class="notice error" role="alert">{{ serviceError }}</div>
+      <div v-if="health?.mode === 'demo'" class="notice"><span>演示模式</span> 使用本地词面匹配，直接展示原文，不调用大模型。</div>
+      <div class="conversation" aria-live="polite">
+        <div v-if="!asked" class="start">
+          <div class="start-rule"></div><h2>从一个实际问题开始</h2><p>选择常见案例，或输入你自己的产品咨询。</p>
+          <button v-for="example in examples" :key="example.product" class="sample" type="button" @click="choose(example.question)"><span>{{ example.product }}</span><strong>{{ example.question }}</strong><span aria-hidden="true" class="arrow">↗</span></button>
+        </div>
+        <template v-else>
+          <div class="message question-message"><span class="speaker">用户咨询</span><p>{{ asked }}</p></div>
+          <div class="message response-message"><span class="speaker">SupportMind</span><p v-if="busy" class="muted">正在检索知识并组织回答……</p><p v-else-if="error" class="error-text" role="alert">{{ error }}</p><p v-else-if="result" class="answer">{{ result.answer }}</p></div>
+        </template>
+      </div>
+      <form class="composer" @submit.prevent="send">
+        <label for="question">描述产品问题</label>
+        <textarea id="question" v-model="question" placeholder="例如：我的 X7 扩展坞接入 HDMI 显示器后没有画面……" maxlength="1000" rows="3" :disabled="busy"></textarea>
+        <div class="form-footer"><label class="setting">检索片段 <select v-model.number="topK" :disabled="busy"><option v-for="n in [1, 2, 3, 5]" :key="n" :value="n">Top {{ n }}</option></select></label><button class="send" type="submit" :disabled="!isReady">{{ busy ? '处理中…' : '检索并回答' }}</button></div>
+      </form>
+    </section>
+    <aside class="evidence">
+      <div class="side-heading evidence-title"><h2>检索证据</h2><span>{{ sources.length }}</span></div>
+      <div class="metrics"><div><span>片段数</span><strong>{{ result ? sources.length : '—' }}</strong></div><div><span>处理耗时</span><strong>{{ result ? result.latency_ms + ' ms' : '—' }}</strong></div></div>
+      <p class="small muted" v-if="!result">回答后显示检索片段、文件来源及相似度，方便核对。</p>
+      <p class="small muted" v-else-if="!sources.length">没有返回候选证据，请尝试补充产品型号。</p>
+      <article v-for="source in sources" :key="source.chunk_id" class="source">
+        <div class="source-top"><span class="citation">[{{ source.citation }}]</span><span class="score">相似度 {{ source.score.toFixed(3) }}</span></div>
+        <h3>{{ source.title }}</h3><span class="filename">{{ source.filename }} / {{ source.chunk_id }}</span><p>{{ source.text }}</p>
+      </article>
+      <p v-if="sources.length" class="small muted">以上为候选检索证据，不代表每个片段都被模型实际引用；相似度不等于答案正确率。</p>
+    </aside>
+  </main>
+</template>
