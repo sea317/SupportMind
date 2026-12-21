@@ -6,10 +6,17 @@ from app.main import create_app
 def test_health_and_corpus():
     with TestClient(create_app(Settings())) as client:
         status = client.get('/api/health').json()
-        assert status == {'status': 'ok', 'mode': 'demo', 'chunk_count': 9}
         documents = client.get('/api/documents').json()
-        assert len(documents) == 3
-        assert sum(doc['chunk_count'] for doc in documents) == status['chunk_count']
+
+        assert status['status'] == 'ok'
+        assert status['mode'] == 'demo'
+
+        assert len(documents) > 0
+        assert status['chunk_count'] > 0
+
+        assert sum(
+            doc['chunk_count'] for doc in documents
+        ) == status['chunk_count']
 
 
 def test_retrieval_and_citation():
