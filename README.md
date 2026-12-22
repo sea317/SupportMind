@@ -128,7 +128,17 @@ python -m app.evaluate --split dev --top-k 3
 4. 执行 `python -m app.database`，创建 products 表并幂等写入 5 个虚构产品。刷新 Navicat 查看数据。
 5. 执行 `python -m app.tool_demo "X7 Pro 扩展坞的 PD 输入功率上限是多少瓦？"`。观察模型返回 `tool_calls`、Python 查询 MySQL 的 JSON 结果、模型根据工具结果生成的自然语言答案。此演示不使用 Milvus，通常发起两次聊天模型调用；尚未接入网页或工单写入。
 
-数据库和工具的自动化测试使用模拟连接/函数，不连接真实数据库：`python -m pytest tests/test_database.py tests/test_agent_tools.py -v`。真实连库与模型调用需按上文手动验收。DeepSeek 官方兼容 API 的教学工具调用使用非思考模式，避免多轮工具调用时需要额外回传 `reasoning_content`。
+数据库和工具的自动化测试使用模拟连接/函数，不连接真实数据库：`python -m pytest tests/test_database.py tests/test_agent_tools.py -v`。真实 MySQL 连库与单轮 DeepSeek Tool Calling 已在开发者电脑验收。DeepSeek 官方兼容 API 的教学工具调用使用非思考模式，避免多轮工具调用时需要额外回传 `reasoning_content`。
+
+**LangChain Agent 主实现：** 安装更新后的 requirements 后，执行 `python -m app.agent "X7 和 X7 Pro 的 PD 输入功率上限分别是多少？"`。使用 `create_agent()` 自动编排模型和工具循环，通过 `ModelCallLimitMiddleware`（每次最多 5 次模型调用）、`ToolCallLimitMiddleware`（每次最多 8 个工具调用）及自定义 `handle_tool_error` 限制调用并隐藏内部错误。测试命令：`python -m pytest tests/test_langchain_agent.py -v`。此只读 Agent 已在开发者电脑通过运行及测试。
+
+**人工确认工单实验：** 对于此前创建的项目专用 MySQL 账户，在 Navicat 管理员连接补授 `GRANT REFERENCES ON supportmind.* TO 'supportmind_app'@'127.0.0.1';`（外键依赖 products 表；若使用其他账户则替换对应名称和主机）。在 backend 执行 `python -m app.tickets` 创建工单表，随后运行：
+
+```powershell
+python -m app.agent --tickets "请为X7创建测试工单，故障：显示器黑屏，已尝试更换HDMI线，测试联系方式：demo@example.com"
+```
+
+`HumanInTheLoopMiddleware` 会在 `create_ticket` 调用前暂停，终端展示实际草稿参数。输入 `yes` 才批准写入，其余输入取消。`InMemorySaver` 保存本次运行状态，`Command(resume=...)` 使用相同 thread_id 恢复。只读查询不用审批；工单写入具有参数校验、产品外键、唯一请求键和事务，避免同一批准工具调用重试时重复插入。单次终端命令至多批准一次写入，未完成的审批在退出进程后不会保留。项目仅供本机教学演示，请使用虚构联系方式，不用于公共生产系统。测试：`python -m pytest tests/test_tickets.py tests/test_ticket_approval.py -v`；真实 MySQL 工单及 HITL 联调待确认。
 
 ## 06 / 代码地图
 
@@ -142,8 +152,10 @@ SupportMind/
 │  │  ├─ hybrid.py        # RRF 融合与混合检索
 │  │  ├─ evaluate.py      # 检索对照评估与指标计算
 │  │  ├─ database.py      # MySQL 连接、产品表初始化、参数化 SQL
-│  │  ├─ agent_tools.py   # 只读产品查询工具
+│  │  ├─ tickets.py       # 工单数据校验、查询、幂等创建
+│  │  ├─ agent_tools.py   # 产品查询、工单查询和创建工具
 │  │  ├─ tool_demo.py     # Tool Calling 独立教学实验
+│  │  ├─ agent.py         # LangChain create_agent + Middleware 主实现
 │  │  ├─ rag.py           # 策略选择、Prompt、证据格式化、LLM 调用
 │  │  └─ main.py          # FastAPI 路由、应用生命周期
 │  ├─ data/               # 虚构产品及售后 Markdown 文档
