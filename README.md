@@ -1,8 +1,8 @@
 # SupportMind | 企业智能售后助手
 
-面向消费电子产品的 AI 应用开发求职项目。当前是 **Day 1：单轮知识库问答基线**，不是已完成的企业级生产系统。
+面向消费电子产品的 AI 应用开发求职项目。当前为 **Day 2：Dense 与 Hybrid 混合检索**，不是已完成的企业级生产系统。
 
-用户输入扩展坞或充电器故障问题 → 系统检索示例产品知识 → 大模型根据证据回答 → 前端展示回答与候选证据。后续迭代混合检索、Agent 工单工具、效果评估及部署。
+用户输入产品故障问题 → 系统按选定策略检索示例产品知识（Milvus Dense 或 Dense + BM25 + RRF Hybrid）→ 大模型根据证据回答 → 前端展示回答、策略与候选证据。后续迭代 Agent 工单工具、效果评估及部署。
 
 > 示例知识库中的 X7 扩展坞、C65 充电器、售后规则均为虚构，不代表任何真实品牌。
 
@@ -75,10 +75,12 @@ MILVUS_TOKEN=
 在 Swagger 的 `POST /api/chat` 输入：
 
 ```json
-{"question":"X7 USB-C 扩展坞连接显示器没有画面，怎么解决？","top_k":3}
+{"question":"X7 USB-C 扩展坞连接显示器没有画面，怎么解决？","top_k":3,"retrieval_strategy":"hybrid"}
 ```
 
-响应字段：`answer`（答案）、`sources`（候选文档片段，含编号、文件名、文本与得分）、`mode`（demo/milvus）、`latency_ms`（后端处理耗时）。注意得分表示检索相似度，不是概率或正确率；候选证据也不一定全部被生成模型引用。
+`retrieval_strategy` 允许 `dense`（默认）或 `hybrid`。真实模式下可在网页下拉框切换两种策略，Hybrid 默认每路召回至少 10 个候选，再用 RRF（常数 60）融合取最终 Top-K。demo 模式仅支持原有本地词面检索，不能使用 Hybrid。
+
+响应字段：`answer`（答案）、`sources`（候选文档片段，含编号、文件名、文本与得分）、`mode`（demo/milvus）、`retrieval_strategy`（实际执行：demo/dense/hybrid）、`latency_ms`（后端处理耗时）。Dense 得分是余弦相似度，Hybrid 得分是 RRF 排名融合分数，两者不能直接比较，更不代表回答正确率；候选证据也不一定全部被生成模型引用。
 
 **测试命令**（另一个终端，位于 backend）：
 
@@ -86,9 +88,15 @@ MILVUS_TOKEN=
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-测试覆盖健康检查/文档列表、检索与引用、空检索结果、非法输入。测试强制使用本地 demo，不消耗模型 API Token。真实 Milvus + LLM 需要根据上文配置后另行手动验收。
+测试覆盖健康检查/文档列表、检索与引用、空检索、非法输入、BM25、RRF 和 API 策略切换。测试使用 demo 或模拟真实检索与生成客户端，不消耗模型 API Token。真实 Milvus + LLM 仍需手动联调。
 
-**当前验证状态：** 已创建 Day 1 源码、配置和测试，并完成静态检查。此会话的命令执行环境仍在下载，尚未实际安装依赖、运行 pytest 或执行前端构建；真实模式也尚未连接用户的模型与 Milvus。请以本地运行结果为准，不将本版本标为测试已通过。
+可单独运行 BM25 观察排名（不访问网络）：
+
+```powershell
+python -m app.bm25 "E3 耳机单次续航多久？"
+```
+
+**当前验证状态：** Day 1 已由开发者在 Windows 环境跑通真实 RAG 和网页联调；Day 2 的独立 BM25（3 项）和 RRF（4 项）测试已在本地通过。新增的策略切换改动需要重新运行完整测试和真实模式网页联调后确认。
 
 **前端构建检查**（frontend）：
 
@@ -104,10 +112,12 @@ SupportMind/
 │  ├─ app/
 │  │  ├─ config.py        # .env 读取、参数校验
 │  │  ├─ knowledge.py     # 分块；demo 词面检索；真实 Milvus 向量检索
-│  │  ├─ rag.py           # Prompt、候选证据格式化、LLM 调用
+│  │  ├─ bm25.py          # BM25 词面检索
+│  │  ├─ hybrid.py        # RRF 融合与混合检索
+│  │  ├─ rag.py           # 策略选择、Prompt、证据格式化、LLM 调用
 │  │  └─ main.py          # FastAPI 路由、应用生命周期
-│  ├─ data/               # 3 份虚构产品及售后 Markdown 文档
-│  ├─ tests/test_api.py   # Day 1 离线 API 测试
+│  ├─ data/               # 虚构产品及售后 Markdown 文档
+│  ├─ tests/              # API、BM25、RRF 自动化测试
 │  ├─ .env.example
 │  └─ requirements.txt
 ├─ frontend/
@@ -124,12 +134,13 @@ SupportMind/
 真实模式的数据流：
 
 ```text
-启动：Markdown -> Chunk -> Embedding -> Milvus
-请求：Vue -> FastAPI -> 问题 Embedding -> Milvus Top-K
+启动：Markdown -> Chunk -> Embedding -> Milvus；Chunk -> BM25 词频统计
+请求：Vue -> FastAPI -> Dense：Milvus Top-K
+                      或 Hybrid：Milvus 候选 + BM25 候选 -> RRF Top-K
                       -> 证据组装 + Prompt -> Chat LLM
                       -> 答案和候选引用 -> Vue
 ```
 
 当前实现有意不包含上传动态知识库、会话历史、SSE、工单、用户鉴权和评估面板。先验证这个最小闭环，再继续开发，避免把功能数量当作项目质量。
 
-下一步：阅读 [五天开发任务.md](五天开发任务.md)，完成 Day 1 的真实模式验收，再开始 Day 2 的检索优化。
+下一步：阅读 [五天开发任务.md](五天开发任务.md)，对照相同测试问题比较 Dense 与 Hybrid 的检索排名和质量，再进入 Agent 实现。

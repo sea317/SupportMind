@@ -14,6 +14,9 @@ from pydantic import BaseModel, Field, StringConstraints
 from .config import DATA_DIR, Settings
 # 导入两种检索器实现（内存演示 / Milvus 向量库）和文档加载函数
 from .knowledge import DemoRetriever, MilvusRetriever, load_chunks
+# 导入 BM25 和 RRF 混合检索器。
+from .bm25 import BM25Retriever
+from .hybrid import HybridRetriever
 # 导入 RAG 服务，负责串联检索与答案生成
 from .rag import RAGService
 
@@ -27,6 +30,8 @@ class ChatRequest(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=1000)]
     # 可选的检索条数：默认 None，若传入则必须位于 1~10 之间
     top_k: int | None = Field(default=None, ge=1, le=10)
+    # 可选择向量检索或混合检索；默认 dense 以保留原有行为。
+    retrieval_strategy: Literal["dense", "hybrid"] = "dense"
 
 
 # 引用来源模型：描述返回给前端的一条证据
@@ -41,7 +46,7 @@ class Source(BaseModel):
     filename: str
     # 文档块的原文片段
     text: str
-    # 该块的检索相似度分数
+    # 该块的检索得分；具体含义取决于响应中的 retrieval_strategy。
     score: float
 
 
@@ -53,6 +58,8 @@ class ChatResponse(BaseModel):
     sources: list[Source]
     # 当前检索模式："demo" 为内存演示检索，"milvus" 为向量库检索
     mode: Literal["demo", "milvus"]
+    # 实际使用的检索策略：demo / dense / hybrid。
+    retrieval_strategy: Literal["demo", "dense", "hybrid"]
     # 本次请求的处理耗时（毫秒）
     latency_ms: int
 
@@ -68,10 +75,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         chunks = load_chunks(DATA_DIR)
         # 根据运行模式选择检索器：demo 模式用内存检索，否则用 Milvus 向量检索
         retriever = DemoRetriever(chunks) if cfg.mode == "demo" else MilvusRetriever(chunks, cfg)
-        # 启动阶段：把共享依赖挂到 app.state 上，供各路由访问
+        # 先设为 None，只有真实模式才创建混合检索器。
+        hybrid = None
+        # 启动阶段：把共享依赖挂到 app.state 上，供各路由访问。
         try:
-            # 创建 RAG 服务，绑定检索器和配置
-            app.state.rag = RAGService(retriever, cfg)
+            if cfg.mode == "milvus":
+                # BM25 使用与 Milvus 相同的 chunks；复用已创建的 MilvusRetriever。
+                hybrid = HybridRetriever(retriever, BM25Retriever(chunks), candidate_k=10)
+            # 两种检索方式共用一个 RAG 服务和大模型客户端。
+            app.state.rag = RAGService(retriever, cfg, hybrid)
             # 保存配置对象，供路由读取当前运行模式
             app.state.settings = cfg
             # 保存文档块列表，供健康检查和文档目录接口使用
@@ -80,12 +92,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         # 关闭阶段：无论是否发生异常都执行清理
         finally:
-            # 关闭检索器，释放其持有的资源（如连接）
-            retriever.close()
+            # HybridRetriever 负责关闭两个子检索器；避免重复关闭共享 Milvus。
+            if hybrid is not None:
+                hybrid.close()
+            else:
+                retriever.close()
 
     # 创建 FastAPI 应用实例，设置标题、版本、生命周期钩子和描述
-    app = FastAPI(title="SupportMind", version="0.1.0", lifespan=lifespan,
-                  description="企业智能售后助手 · 第一天基线")
+    app = FastAPI(title="SupportMind", version="0.2.0", lifespan=lifespan,
+                  description="企业智能售后助手 · Dense / Hybrid 检索")
 
     # 注册健康检查接口：GET /api/health
     @app.get("/api/health")
@@ -112,10 +127,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # 注册聊天接口：POST /api/chat，使用 ChatResponse 约束响应结构
     @app.post("/api/chat", response_model=ChatResponse)
     def chat(payload: ChatRequest, request: Request):
-        # 捕获 RAG 流程中的异常，避免把内部错误细节暴露给前端
+        # demo 没有真实 Dense 检索，不允许将两种词面检索冒充混合检索。
+        if payload.retrieval_strategy == "hybrid" and request.app.state.settings.mode != "milvus":
+            raise HTTPException(status_code=400, detail="混合检索需要启用 Milvus 模式。")
+        # 捕获 RAG 流程中的异常，避免把内部错误细节暴露给前端。
         try:
-            # 调用应用状态中的 RAG 服务生成答案
-            return request.app.state.rag.answer(payload.question, payload.top_k)
+            # 将前端选择的策略传给 RAGService，默认行为保持不变。
+            return request.app.state.rag.answer(payload.question, payload.top_k, payload.retrieval_strategy)
         except Exception as exc:
             # 仅记录异常类型名，避免把提供商内部信息或密钥写入日志或响应
             logger.error("RAG pipeline failed: %s", type(exc).__name__)

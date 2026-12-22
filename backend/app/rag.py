@@ -21,9 +21,12 @@ SYSTEM_PROMPT = """你是 SupportMind 的售后知识库助手。请用中文回
 # RAG 服务：负责检索、组装证据、调用模型生成答案
 class RAGService:
     # 初始化：保存检索器与配置，milvus 模式下创建大模型客户端
-    def __init__(self, retriever: Retriever, settings: Settings):
-        # 保存检索器，供 answer 使用
+    def __init__(self, retriever: Retriever, settings: Settings,
+                 hybrid_retriever: Retriever | None = None):
+        # 保存原有检索器；默认仍使用它，便于保留 Dense 基线和 demo 测试。
         self.retriever = retriever
+        # 真实模式可以额外传入一个混合检索器，复用同一大模型。
+        self.hybrid_retriever = hybrid_retriever
         # 保存配置，供 answer 读取 top_k 与模式
         self.settings = settings
         # 默认没有大模型（demo 模式）
@@ -43,11 +46,25 @@ class RAGService:
             )
 
     # 回答入口：检索 → 组装来源 → 生成回答 → 统计耗时
-    def answer(self, question: str, top_k: int | None = None) -> dict:
-        # 记录开始时间，用于计算耗时
+    def answer(self, question: str, top_k: int | None = None,
+               retrieval_strategy: str = "dense") -> dict:
+        # 记录开始时间，用于计算耗时。
         start = perf_counter()
-        # 检索相关内容：优先使用请求指定的 top_k，否则用配置默认值
-        hits = self.retriever.search(question, top_k or self.settings.top_k)
+        # 每次请求使用局部变量选择检索器，不修改共享对象的属性。
+        # 这样两个用户可以同时使用不同策略，不会相互影响。
+        if retrieval_strategy == "hybrid":
+            if self.hybrid_retriever is None:
+                raise ValueError("Hybrid retrieval requires milvus mode")
+            active_retriever = self.hybrid_retriever
+            actual_strategy = "hybrid"
+        elif retrieval_strategy == "dense":
+            active_retriever = self.retriever
+            actual_strategy = "demo" if self.settings.mode == "demo" else "dense"
+        else:
+            raise ValueError("Unknown retrieval strategy")
+
+        # 检索相关内容：优先使用请求指定的 top_k，否则用配置默认值。
+        hits = active_retriever.search(question, top_k or self.settings.top_k)
         # 把命中结果转换为前端可直接使用的来源字典列表
         sources = [
             # 每条来源包含引用编号、块 ID、标题、文件名、原文与相似度
@@ -85,7 +102,8 @@ class RAGService:
                 raise RuntimeError("LLM returned no plain text")
             # 使用模型生成的答案
             answer = response.content
-        # 返回答案、来源、当前模式与耗时（毫秒）
+        # 返回实际使用的检索策略，让前端正确解释得分。
         return {"answer": answer, "sources": sources, "mode": self.settings.mode,
+                "retrieval_strategy": actual_strategy,
                 # 以毫秒为单位四舍五入耗时
                 "latency_ms": round((perf_counter() - start) * 1000)}

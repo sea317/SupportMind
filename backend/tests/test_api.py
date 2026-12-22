@@ -25,6 +25,7 @@ def test_retrieval_and_citation():
         assert response.status_code == 200
         result = response.json()
         assert result['mode'] == 'demo'
+        assert result['retrieval_strategy'] == 'demo'
         assert len(result['sources']) == 2
         first = result['sources'][0]
         assert first['filename'] == 'hub-x7.md'
@@ -44,3 +45,56 @@ def test_invalid_requests():
     with TestClient(create_app(Settings())) as client:
         assert client.post('/api/chat', json={'question': '   '}).status_code == 422
         assert client.post('/api/chat', json={'question': 'hello', 'top_k': 99}).status_code == 422
+        assert client.post('/api/chat', json={'question': 'hello', 'retrieval_strategy': 'unknown'}).status_code == 422
+        assert client.post('/api/chat', json={'question': 'hello', 'retrieval_strategy': 'hybrid'}).status_code == 400
+
+
+def test_switch_dense_and_hybrid_without_api(monkeypatch):
+    """替换真实 Milvus 和聊天客户端，但通过真实 FastAPI 路由与融合逻辑。"""
+    from types import SimpleNamespace
+    import app.main as main_module
+    import langchain_openai
+    from app.knowledge import Hit
+
+    counters = {'dense': 0, 'model': 0, 'closed': 0}
+
+    class FakeDense:
+        def __init__(self, chunks, settings):
+            self.chunks = chunks
+            counters['dense'] += 1
+
+        def search(self, question, k):
+            return [Hit(chunk, 0.9 - index * 0.01)
+                    for index, chunk in enumerate(self.chunks[:k])]
+
+        def close(self):
+            counters['closed'] += 1
+
+    class FakeChatModel:
+        def __init__(self, **kwargs):
+            counters['model'] += 1
+
+        def invoke(self, messages):
+            return SimpleNamespace(content='模拟模型答案 [S1]')
+
+    monkeypatch.setattr(main_module, 'MilvusRetriever', FakeDense)
+    monkeypatch.setattr(langchain_openai, 'ChatOpenAI', FakeChatModel)
+
+    with TestClient(create_app(Settings(mode='milvus'))) as client:
+        for strategy in ('dense', 'hybrid', 'dense'):
+            response = client.post('/api/chat', json={
+                'question': 'X7 扩展坞连接显示器没有画面',
+                'top_k': 3,
+                'retrieval_strategy': strategy,
+            })
+            assert response.status_code == 200
+            result = response.json()
+            assert result['mode'] == 'milvus'
+            assert result['retrieval_strategy'] == strategy
+            assert len(result['sources']) == 3
+            if strategy == 'hybrid':
+                assert 0 < result['sources'][0]['score'] <= 0.033
+            else:
+                assert result['sources'][0]['score'] == 0.9
+
+    assert counters == {'dense': 1, 'model': 1, 'closed': 1}
