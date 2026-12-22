@@ -4,11 +4,12 @@ from contextlib import asynccontextmanager
 import logging
 # 导入 Annotated（给类型附加约束）和 Literal（限定字面量取值）用于类型标注
 from typing import Annotated, Literal
+from threading import Lock
 
 # 从 FastAPI 导入应用类、HTTP 异常类和请求对象
 from fastapi import FastAPI, HTTPException, Request
 # 从 pydantic 导入数据模型基类、字段约束和字符串约束
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 # 导入数据目录常量和配置类，用于定位文档及确定运行模式
 from .config import DATA_DIR, Settings
@@ -19,6 +20,7 @@ from .bm25 import BM25Retriever
 from .hybrid import HybridRetriever
 # 导入 RAG 服务，负责串联检索与答案生成
 from .rag import RAGService
+from .agent_service import AgentSessionService, AgentServiceError
 
 # 创建本模块专属的 logger，使日志能标明来源模块
 logger = logging.getLogger(__name__)
@@ -64,6 +66,22 @@ class ChatResponse(BaseModel):
     latency_ms: int
 
 
+# Agent 接口单独定义消息与审批参数，客户端不能传入待执行的 SQL 或修改草稿。
+SessionID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+
+
+class AgentChatRequest(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=1000)]
+    session_id: SessionID | None = None
+
+
+class AgentApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: SessionID
+    approval_id: SessionID
+    decision: Literal["approve", "reject"]
+
+
 # 应用工厂函数：按配置创建 FastAPI 实例；settings 为空时从环境变量读取
 def create_app(settings: Settings | None = None) -> FastAPI:
     # 定义异步上下文管理器，用于管理应用启动与关闭阶段的资源
@@ -88,6 +106,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.settings = cfg
             # 保存文档块列表，供健康检查和文档目录接口使用
             app.state.chunks = chunks
+            # Agent 延迟初始化，保留原有 RAG 启动与离线测试行为。
+            app.state.hybrid = hybrid
+            app.state.agent_service = None
+            app.state.agent_lock = Lock()
             # 挂起于此，表示应用进入运行状态并开始接收请求
             yield
         # 关闭阶段：无论是否发生异常都执行清理
@@ -99,8 +121,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 retriever.close()
 
     # 创建 FastAPI 应用实例，设置标题、版本、生命周期钩子和描述
-    app = FastAPI(title="SupportMind", version="0.2.0", lifespan=lifespan,
-                  description="企业智能售后助手 · Dense / Hybrid 检索")
+    app = FastAPI(title="SupportMind", version="0.3.0", lifespan=lifespan,
+                  description="企业智能售后助手 · RAG 与 Agent 工单审批")
 
     # 注册健康检查接口：GET /api/health
     @app.get("/api/health")
@@ -139,6 +161,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.error("RAG pipeline failed: %s", type(exc).__name__)
             # 统一返回 502 状态码和面向用户的中文提示
             raise HTTPException(status_code=502, detail="检索或模型服务出错，请检查后端配置与服务状态。") from exc
+
+    def agent_service(request: Request) -> AgentSessionService:
+        state = request.app.state
+        if state.settings.mode != "milvus" or state.hybrid is None:
+            raise HTTPException(status_code=400, detail="Agent 工作台需要真实 Milvus 模式及 MySQL 业务库。")
+        with state.agent_lock:
+            if state.agent_service is None:
+                try:
+                    state.agent_service = AgentSessionService.from_settings(state.settings, state.hybrid)
+                except Exception as exc:
+                    logger.warning("Agent initialization failed: %s", type(exc).__name__)
+                    raise HTTPException(status_code=502, detail="Agent 初始化失败，请检查模型及依赖。") from exc
+            return state.agent_service
+
+    @app.post("/api/agent/chat")
+    def agent_chat(payload: AgentChatRequest, request: Request):
+        try:
+            return agent_service(request).chat(payload.question, payload.session_id)
+        except AgentServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/agent/approve")
+    def agent_approve(payload: AgentApprovalRequest, request: Request):
+        # 只接收会话 ID、服务器签发的审批 ID 与用户决定，绝不接受替换稿件参数。
+        try:
+            return agent_service(request).approve(payload.session_id, payload.approval_id, payload.decision)
+        except AgentServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     # 返回构建完成的应用实例
     return app

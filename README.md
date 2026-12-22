@@ -1,8 +1,8 @@
 # SupportMind | 企业智能售后助手
 
-面向消费电子产品的 AI 应用开发求职项目。当前为 **Day 2：Dense 与 Hybrid 混合检索**，不是已完成的企业级生产系统。
+面向消费电子产品的 AI 应用开发求职项目。当前为 **Day 3 阶段：RAG + LangChain Agent + MySQL 工单审批**，仅供本机教学演示，非生产系统。
 
-用户输入产品故障问题 → 系统按选定策略检索示例产品知识（Milvus Dense 或 Dense + BM25 + RRF Hybrid）→ 大模型根据证据回答 → 前端展示回答、策略与候选证据。后续迭代 Agent 工单工具、效果评估及部署。
+知识库咨询支持 Dense 与加权 Hybrid 检索、回答及引用；Agent 工作台支持多轮消息、知识库工具、产品与工单查询、经用户明确批准的工单创建。开发集与留出集检索对照结果已保存。
 
 > 示例知识库中的 X7 扩展坞、C65 充电器、售后规则均为虚构，不代表任何真实品牌。
 
@@ -96,7 +96,7 @@ MILVUS_TOKEN=
 python -m app.bm25 "E3 耳机单次续航多久？"
 ```
 
-**当前验证状态：** Day 1 已由开发者在 Windows 环境跑通真实 RAG 和网页联调；Day 2 初版 BM25、RRF 及 API 策略切换共 12 项测试曾在本地通过，初版开发集实测发现等权 RRF 有排名退化。后续加权融合及新增指标测试需要重新运行全量测试、三策略对照及网页联调。
+**当前验证状态：** Day 1 真实 RAG 网页已通过开发者本地联调；Day 2 加权 RRF 的开发集、留出集真实对照均已完成，详见 `backend/evaluation/analysis_dev.md`，开发者确认当时全量测试通过。Day 3 MySQL 产品查询及 LangChain Agent 只读工具调用已实测成功；开发者确认新版 Agent 网页全部功能正常。最新全量 pytest 和前端构建结果待确认。
 
 **前端构建检查**（frontend）：
 
@@ -140,7 +140,22 @@ python -m app.agent --tickets "请为X7创建测试工单，故障：显示器�
 
 `HumanInTheLoopMiddleware` 会在 `create_ticket` 调用前暂停，终端展示实际草稿参数。输入 `yes` 才批准写入，其余输入取消。`InMemorySaver` 保存本次运行状态，`Command(resume=...)` 使用相同 thread_id 恢复。只读查询不用审批；工单写入具有参数校验、产品外键、唯一请求键和事务，避免同一批准工具调用重试时重复插入。单次终端命令至多批准一次写入，未完成的审批在退出进程后不会保留。项目仅供本机教学演示，请使用虚构联系方式，不用于公共生产系统。测试：`python -m pytest tests/test_tickets.py tests/test_ticket_approval.py -v`；真实 MySQL 工单及 HITL 联调待确认。
 
-## 06 / 代码地图
+## 06 / Web Agent 与会话审批
+
+完成 MySQL 初始化，运行 `python -m app.tickets` 建表（若专用账号缺少外键创建权限，按 05 节补授 REFERENCES）。重启后端与前端，打开 `http://127.0.0.1:5173`，左侧选择「Agent 售后助手」。原有「知识库咨询」工作台独立保留。
+
+| 接口 | 作用 |
+|---|---|
+| `POST /api/agent/chat` | 发送问题（可选 session_id），返回最终回答或待审批草稿 |
+| `POST /api/agent/approve` | 发送 session_id、approval_id、decision（approve/reject），恢复被暂停的 Agent |
+
+Agent 通过 `search_knowledge` 复用已有加权 Hybrid Retriever，通过 `query_product`、`query_ticket` 读取 MySQL；`create_ticket` 必须经过 HITL。网页展示服务器返回的实际知识证据、工具记录、工单编号；审批仅传递决定和服务器签发的审批 ID，不传递新的草稿字段。服务端锁与一次性审批 ID 防止重复批准，同一工具调用的数据库唯一请求键防止重复插入。一个用户回合最多允许审批一个工单。
+
+会话采用进程内 checkpoint，30 分钟有效、本机最多 50 个会话；重启后端会清除聊天和未完成审批状态，已创建工单仍在 MySQL。非生产环境，不提供身份认证或跨用户权限系统；仅在本机 127.0.0.1 使用，不部署到公共网络。使用虚构产品和虚构联系方式。
+
+测试 `python -m pytest -v`，前端在 frontend 执行 `npm run build`。Agent 会话测试通过假模型验证停在确认前不写库、拒绝不写库、重复审批被拒、知识证据和多轮状态；真实模型/数据库/网页联调仍需开发者验收。
+
+## 07 / 代码地图
 
 ```text
 SupportMind/
@@ -156,6 +171,7 @@ SupportMind/
 │  │  ├─ agent_tools.py   # 产品查询、工单查询和创建工具
 │  │  ├─ tool_demo.py     # Tool Calling 独立教学实验
 │  │  ├─ agent.py         # LangChain create_agent + Middleware 主实现
+│  │  ├─ agent_service.py # Web 会话、审批、工具记录及知识证据
 │  │  ├─ rag.py           # 策略选择、Prompt、证据格式化、LLM 调用
 │  │  └─ main.py          # FastAPI 路由、应用生命周期
 │  ├─ data/               # 虚构产品及售后 Markdown 文档
@@ -165,7 +181,8 @@ SupportMind/
 │  ├─ .env.example
 │  └─ requirements.txt
 ├─ frontend/
-│  ├─ src/App.vue         # Vue 页面、请求状态与证据展示
+│  ├─ src/App.vue         # Vue 知识库问答及工作台切换
+│  ├─ src/AgentPanel.vue  # 多轮对话、工单确认、工具证据
 │  ├─ src/style.css
 │  ├─ src/main.js
 │  ├─ vite.config.js
@@ -185,6 +202,8 @@ SupportMind/
                       -> 答案和候选引用 -> Vue
 ```
 
-当前实现有意不包含上传动态知识库、会话历史、SSE、工单、用户鉴权和评估面板。先验证这个最小闭环，再继续开发，避免把功能数量当作项目质量。
+Agent 请求：Vue -> FastAPI -> create_agent + Middleware -> 查询知识库 / MySQL -> 必要时暂停审批 -> 用户确认或拒绝 -> 返回答案及实际工具结果。
 
-下一步：阅读 [五天开发任务.md](五天开发任务.md)，对照相同测试问题比较 Dense 与 Hybrid 的检索排名和质量，再进入 Agent 实现。
+当前有意不包含动态上传知识库、持久化聊天历史、SSE、用户鉴权和评估面板。先验证业务闭环再考虑增强。
+
+下一步：按 [五天开发任务.md](五天开发任务.md) 完成 Agent 网页联调、生成效果核对和项目交付检查。

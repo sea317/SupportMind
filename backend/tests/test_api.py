@@ -47,6 +47,10 @@ def test_invalid_requests():
         assert client.post('/api/chat', json={'question': 'hello', 'top_k': 99}).status_code == 422
         assert client.post('/api/chat', json={'question': 'hello', 'retrieval_strategy': 'unknown'}).status_code == 422
         assert client.post('/api/chat', json={'question': 'hello', 'retrieval_strategy': 'hybrid'}).status_code == 400
+        assert client.post('/api/agent/chat', json={'question': '查询产品'}).status_code == 400
+        assert client.post('/api/agent/approve', json={
+            'session_id': 'a' * 32, 'approval_id': 'b' * 32, 'decision': 'approve', 'draft': {'model': 'X7'},
+        }).status_code == 422  # 不允许客户端在审批时替换草稿。
 
 
 def test_switch_dense_and_hybrid_without_api(monkeypatch):

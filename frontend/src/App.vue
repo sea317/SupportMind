@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import AgentPanel from './AgentPanel.vue'
 
+const activeView = ref('rag')
 const examples = [
   { product: 'X7 扩展坞', question: '我的 X7 USB-C 扩展坞连接显示器没有画面，怎么办？' },
   { product: 'C65 充电器', question: 'C65 充电器连接两台设备后，笔记本充电变慢了，为什么？' },
@@ -71,10 +73,15 @@ onMounted(initialize)
     <div class="identity"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>SupportMind</strong><span class="bar-divider"></span><span class="context">售后知识工作台</span></div>
     <div class="service"><span class="light" :class="{ connected: health }"></span>{{ modeLabel }}<button v-if="!health" class="reconnect" @click="initialize">重新连接</button></div>
   </header>
+  <nav class="mobile-nav" aria-label="工作台切换">
+    <button :class="{ selected: activeView === 'rag' }" @click="activeView = 'rag'">知识库咨询</button>
+    <button :class="{ selected: activeView === 'agent' }" @click="activeView = 'agent'">Agent 售后助手</button>
+  </nav>
   <main class="workspace">
     <aside class="library">
       <p class="side-label">工作台</p>
-      <div class="nav-item"><span class="nav-icon" aria-hidden="true">≡</span> 产品咨询 <span class="active-dot"></span></div>
+      <button type="button" class="nav-item nav-button" :class="{ selected: activeView === 'rag' }" @click="activeView = 'rag'"><span class="nav-icon" aria-hidden="true">≡</span> 知识库咨询 <span v-if="activeView === 'rag'" class="active-dot"></span></button>
+      <button type="button" class="nav-item nav-button" :class="{ selected: activeView === 'agent' }" @click="activeView = 'agent'"><span class="nav-icon" aria-hidden="true">⊞</span> Agent 售后助手 <span v-if="activeView === 'agent'" class="active-dot"></span></button>
       <div class="side-heading"><h2>知识来源</h2><span>{{ docs.length }} 份</span></div>
       <div v-for="doc in docs" :key="doc.filename" class="document">
         <div class="file-icon" aria-hidden="true">MD</div><div><span>{{ doc.title.replace('（虚构产品）', '').replace('（虚构企业）', '') }}</span><small>{{ doc.chunk_count }} 个片段</small></div>
@@ -82,7 +89,7 @@ onMounted(initialize)
       <p v-if="!docs.length" class="small muted">等待知识库加载</p>
       <div class="library-foot"><strong>项目演示数据</strong><p>本知识库中的产品及售后规则均为虚构，仅供开发测试。</p></div>
     </aside>
-    <section class="consultation">
+    <section v-show="activeView === 'rag'" class="consultation">
       <div class="section-head"><div><div class="stage">版本 0.2 / 混合检索</div><h1>产品问题诊断</h1><p>根据说明书与售后知识定位问题，核对回答依据。</p></div></div>
       <div v-if="serviceError" class="notice error" role="alert">{{ serviceError }}</div>
       <div v-if="health?.mode === 'demo'" class="notice"><span>演示模式</span> 使用本地词面匹配，直接展示原文，不调用大模型。</div>
@@ -113,7 +120,7 @@ onMounted(initialize)
         </div>
       </form>
     </section>
-    <aside class="evidence">
+    <aside v-show="activeView === 'rag'" class="evidence">
       <div class="side-heading evidence-title"><h2>检索证据</h2><span>{{ sources.length }}</span></div>
       <div class="metrics"><div><span>片段数</span><strong>{{ result ? sources.length : '—' }}</strong></div><div><span>处理耗时</span><strong>{{ result ? result.latency_ms + ' ms' : '—' }}</strong></div></div>
       <p class="small muted" v-if="!result">回答后显示检索片段、文件来源及检索得分，方便核对。</p>
@@ -125,6 +132,7 @@ onMounted(initialize)
       </article>
       <p v-if="sources.length" class="small muted">以上为候选证据，不代表每个片段都被模型引用。{{ result.retrieval_strategy === 'hybrid' ? 'RRF 得分基于两路排名，不能与余弦相似度直接比较。' : '相似度不等于答案正确率。' }}</p>
     </aside>
+    <AgentPanel v-show="activeView === 'agent'" :available="health?.mode === 'milvus'" :request-json="readJson" />
   </main>
 </template>
 
@@ -132,5 +140,11 @@ onMounted(initialize)
 .retrieval-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; min-width: 0; }
 .strategy-caption { color: var(--blue); font-size: 12px; font-weight: 600; margin: 9px 0 13px; }
 .send { flex-shrink: 0; }
+.nav-button { width: 100%; text-align: left; border: 0; border-left: 3px solid transparent; background: transparent; color: var(--ink); margin-bottom: 4px; }
+.nav-button.selected { background: #e2edf0; border-left-color: var(--blue); color: #1c5368; }
+.mobile-nav { display: none; background: #e9f0f2; padding: 9px 14px; gap: 8px; border-bottom: 1px solid var(--line); }
+.mobile-nav button { border: 1px solid transparent; background: transparent; padding: 7px 10px; text-align: left; }
+.mobile-nav button.selected { background: white; border-color: #b8cdd4; color: var(--blue); font-weight: bold; }
+@media(max-width: 960px) { .mobile-nav { display: flex; } }
 @media (max-width: 460px) { .form-footer { flex-wrap: wrap; } }
 </style>

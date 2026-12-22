@@ -3,6 +3,7 @@ from hashlib import sha256
 from langchain.tools import ToolRuntime, tool
 from .database import get_product
 from .tickets import TicketDraft, create_ticket_record, get_ticket
+from .knowledge import Retriever
 
 
 @tool
@@ -40,3 +41,23 @@ def create_ticket(model: str, issue: str, attempted_steps: str, contact: str,
         return {"ok": False, "message": "缺少可追踪审批上下文，未创建工单。"}
     request_key = sha256(f"{thread_id}\0{call_id}".encode("utf-8")).hexdigest()
     return create_ticket_record(draft, request_key)
+
+
+def build_knowledge_tool(retriever: Retriever):
+    """把已初始化的混合检索器封装成工具；不会新建 Milvus 连接或调用额外聊天模型。"""
+    @tool
+    def search_knowledge(question: str) -> dict:
+        """检索产品说明书与售后规则，适合故障排查、操作步骤等知识问题。
+
+        返回候选原文、chunk_id、文件名和 RRF 得分。必须核对实际型号和证据；
+        分数不是正确率，证据不足时不能编造答案。
+        """
+        if not 2 <= len(question.strip()) <= 1000:
+            return {"found": False, "message": "检索问题长度不合法。"}
+        hits = retriever.search(question.strip(), 3)
+        return {"found": bool(hits), "retrieval_strategy": "hybrid", "sources": [
+            {"chunk_id": hit.chunk.chunk_id, "filename": hit.chunk.filename,
+             "title": hit.chunk.title, "text": hit.chunk.text, "score": round(hit.score, 6)}
+            for hit in hits
+        ]}
+    return search_knowledge

@@ -16,7 +16,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage  # 消�
 from langgraph.checkpoint.memory import InMemorySaver  # 内存版 checkpoint：保存中断时的图状态（仅进程内有效）
 from langgraph.types import Command  # 恢复命令：用 resume 参数从断点继续执行被中断的 Agent
 
-from .agent_tools import create_ticket, query_product, query_ticket  # 业务工具：创建工单、查询产品、查询工单
+from .agent_tools import create_ticket, query_product, query_ticket, build_knowledge_tool  # 业务工具与知识库工具
 from .config import Settings  # 配置类：从环境变量读取模型设置
 from .tool_demo import build_model  # 模型构建函数：根据配置创建聊天模型实例
 
@@ -42,18 +42,23 @@ def handle_tool_error(request, handler):  # request 为本次工具调用请求�
         return ToolMessage(  # 用一条受控的工具消息替代异常，返回给模型
             content="工具执行失败，不能确认查询或写入成功。请勿编造结果。",  # 固定文案：明确失败且禁止编造
             tool_call_id=request.tool_call["id"],  # 关联原工具调用 id，保证消息配对完整
+            name=request.tool_call["name"],
             status="error",  # 标记该工具消息状态为错误
         )
 
 
-def build_agent(model, allow_ticket_creation: bool = False):  # model 为聊天模型；allow_ticket_creation 控制是否启用写操作
-    """只读模式保留原有能力；启用写入时强制注册人工确认中间件。"""  # 函数文档字符串：说明两种模式的差异
+def build_agent(model, allow_ticket_creation: bool = False, retriever=None, checkpointer=None):
+    """只读模式保留原有能力；启用写入时强制注册人工确认中间件。支持注入现有检索器和 checkpoint。"""
     tools = [query_product, query_ticket]  # 基础工具集：两个只读查询工具
+    knowledge_prompt = ""
+    if retriever is not None:
+        tools.append(build_knowledge_tool(retriever))
+        knowledge_prompt = "\n对于产品使用、故障排查、说明书与售后规则，调用 search_knowledge；引用证据时使用 [chunk_id]。"
     middleware = [  # 基础中间件列表，按顺序注册
         ModelCallLimitMiddleware(run_limit=5, exit_behavior="error"),  # 一次运行最多调用模型 5 次，超限抛出错误
         ToolCallLimitMiddleware(run_limit=8, exit_behavior="error"),  # 一次运行最多调用工具 8 次，超限抛出错误
     ]
-    options = {}  # create_agent 的额外可选参数（只有开启审批时才需要 checkpointer）
+    options = {"checkpointer": checkpointer} if checkpointer is not None else {}
     prompt = SYSTEM_PROMPT + "\n当前只读模式，不能创建工单。"  # 默认使用只读提示词，并明确告知当前模式
     if allow_ticket_creation:  # 启用工单创建时，追加写入工具与审批中间件
         tools.append(create_ticket)  # 加入创建工单工具（唯一有副作用的工具）
@@ -62,13 +67,15 @@ def build_agent(model, allow_ticket_creation: bool = False):  # model 为聊天�
             "create_ticket": {"allowed_decisions": ["approve", "reject"]},  # 创建工单必须人工批准，只能选择批准或拒绝
             "query_product": False,  # 查询产品不中断（False 表示无需审批）
             "query_ticket": False,  # 查询工单不中断
+            **({"search_knowledge": False} if retriever is not None else {}),
         }))
-        # 保存中断时的状态；教学版本仅当前进程内有效。
-        options["checkpointer"] = InMemorySaver()  # 用内存 checkpoint 保存中断点，进程退出即丢失
+        # 保存中断时的状态；复用传入的 checkpoint，否则使用当前进程内存。
+        if checkpointer is None:
+            options["checkpointer"] = InMemorySaver()
         prompt = SYSTEM_PROMPT + TICKET_PROMPT  # 追加创建工单的提示词约束
     middleware.append(handle_tool_error)  # 最后注册异常包装中间件，把所有工具异常转成受控消息
-    return create_agent(model=model, tools=tools, system_prompt=prompt,  # 组装 Agent：模型、工具、系统提示词
-                        middleware=middleware, **options)  # 传入中间件列表，并展开可选参数（如 checkpointer）
+    return create_agent(model=model, tools=tools, system_prompt=prompt + knowledge_prompt,
+                        middleware=middleware, **options)
 
 
 def run_agent_demo(question: str, allow_ticket_creation: bool = False) -> str:  # 演示入口：跑完整工具循环并返回最终文字回答
