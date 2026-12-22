@@ -118,7 +118,19 @@ python -m app.evaluate --split dev --top-k 3
 
 可用 `--dense-weight 0.8` 在开发集上测试其他权重（BM25 权重自动为 0.2），仅影响本次评估，不修改网页默认配置。初次等权实验真实记录见 `backend/evaluation/analysis_dev.md`。调参仅使用 dev，确定策略和权重后再执行 `python -m app.evaluate --split holdout --top-k 3`（必要时传入已选权重）观察留出集结果。不要预设混合检索一定更好。
 
-## 05 / 代码地图
+## 05 / MySQL 与只读 Tool Calling 教学实验
+
+使用 MySQL 8.0/8.4 和 PyMySQL 保存结构化产品、后续工单数据；Milvus 仍负责知识库向量检索。
+
+1. 在 Navicat 使用管理员连接运行 `backend/sql/bootstrap.sql` 中的建库语句，并按注释创建一个本机专用账户、授权 `supportmind.*`（使用自行设置的密码）；不要保存或提交包含真实密码的 SQL 文本。
+2. 在 PyCharm 已激活虚拟环境的 backend 目录执行 `python -m pip install -r requirements.txt`。MySQL 8.x 默认认证需支持 RSA，依赖使用 `PyMySQL[rsa]`。
+3. 在原有 `backend/.env` **追加** `MYSQL_HOST=127.0.0.1`、`MYSQL_PORT=3306`、`MYSQL_DATABASE=supportmind`、`MYSQL_USER=你的项目账户`、`MYSQL_PASSWORD=你的本地密码`，不要用模板覆盖原先模型和 Milvus 配置。
+4. 执行 `python -m app.database`，创建 products 表并幂等写入 5 个虚构产品。刷新 Navicat 查看数据。
+5. 执行 `python -m app.tool_demo "X7 Pro 扩展坞的 PD 输入功率上限是多少瓦？"`。观察模型返回 `tool_calls`、Python 查询 MySQL 的 JSON 结果、模型根据工具结果生成的自然语言答案。此演示不使用 Milvus，通常发起两次聊天模型调用；尚未接入网页或工单写入。
+
+数据库和工具的自动化测试使用模拟连接/函数，不连接真实数据库：`python -m pytest tests/test_database.py tests/test_agent_tools.py -v`。真实连库与模型调用需按上文手动验收。DeepSeek 官方兼容 API 的教学工具调用使用非思考模式，避免多轮工具调用时需要额外回传 `reasoning_content`。
+
+## 06 / 代码地图
 
 ```text
 SupportMind/
@@ -129,11 +141,15 @@ SupportMind/
 │  │  ├─ bm25.py          # BM25 词面检索
 │  │  ├─ hybrid.py        # RRF 融合与混合检索
 │  │  ├─ evaluate.py      # 检索对照评估与指标计算
+│  │  ├─ database.py      # MySQL 连接、产品表初始化、参数化 SQL
+│  │  ├─ agent_tools.py   # 只读产品查询工具
+│  │  ├─ tool_demo.py     # Tool Calling 独立教学实验
 │  │  ├─ rag.py           # 策略选择、Prompt、证据格式化、LLM 调用
 │  │  └─ main.py          # FastAPI 路由、应用生命周期
 │  ├─ data/               # 虚构产品及售后 Markdown 文档
 │  ├─ evaluation/         # 标注问题集与实测结果
-│  ├─ tests/              # API、BM25、RRF、指标计算自动化测试
+│  ├─ sql/bootstrap.sql   # MySQL 新建业务库与账户说明
+│  ├─ tests/              # API、检索、指标、数据库与工具测试
 │  ├─ .env.example
 │  └─ requirements.txt
 ├─ frontend/
