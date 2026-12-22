@@ -96,7 +96,7 @@ MILVUS_TOKEN=
 python -m app.bm25 "E3 耳机单次续航多久？"
 ```
 
-**当前验证状态：** Day 1 已由开发者在 Windows 环境跑通真实 RAG 和网页联调；Day 2 的独立 BM25（3 项）和 RRF（4 项）测试已在本地通过。新增的策略切换改动需要重新运行完整测试和真实模式网页联调后确认。
+**当前验证状态：** Day 1 已由开发者在 Windows 环境跑通真实 RAG 和网页联调；Day 2 的 BM25、RRF 及 API 策略切换共 12 项测试已在本地通过。后续新增评估指标测试与真实检索对照实验等待本地验收。
 
 **前端构建检查**（frontend）：
 
@@ -104,7 +104,21 @@ python -m app.bm25 "E3 耳机单次续航多久？"
 npm run build
 ```
 
-## 04 / 代码地图
+## 04 / 检索效果评估
+
+知识库包含 X7、X7 Pro、E3、E3 Pro 等相似型号。`backend/evaluation/questions.json` 包含 20 条手工构建的带相关片段标注的问题，分为开发集（dev）14 条和留出集（holdout）6 条，其中 3 条无答案问题单独用于拒答测试。
+
+在 backend 目录、已激活 Python 虚拟环境并配置真实 Milvus 与 Embedding 服务时执行：
+
+```powershell
+python -m app.evaluate --split dev --top-k 3
+```
+
+每题仅执行一次真实 Dense 候选查询（消耗 Embedding 调用，不使用聊天模型），Dense 从共享结果中取前 K，Hybrid 使用该候选和 BM25 结果进行 RRF。输出 Hit@K、Recall@K、MRR@K、平均检索耗时及逐题结果，并保存到 `backend/evaluation/results/`。耗时包含共有的候选查询，Hybrid 额外计入 BM25 与 RRF；不等于网页端到端响应时间。无答案问题不计入检索指标，因此不能用此表证明拒答准确率。
+
+调参仅使用 dev，确定策略后再执行 `python -m app.evaluate --split holdout --top-k 3` 观察留出集结果。不要预设混合检索一定更好。
+
+## 05 / 代码地图
 
 ```text
 SupportMind/
@@ -114,10 +128,12 @@ SupportMind/
 │  │  ├─ knowledge.py     # 分块；demo 词面检索；真实 Milvus 向量检索
 │  │  ├─ bm25.py          # BM25 词面检索
 │  │  ├─ hybrid.py        # RRF 融合与混合检索
+│  │  ├─ evaluate.py      # 检索对照评估与指标计算
 │  │  ├─ rag.py           # 策略选择、Prompt、证据格式化、LLM 调用
 │  │  └─ main.py          # FastAPI 路由、应用生命周期
 │  ├─ data/               # 虚构产品及售后 Markdown 文档
-│  ├─ tests/              # API、BM25、RRF 自动化测试
+│  ├─ evaluation/         # 标注问题集与实测结果
+│  ├─ tests/              # API、BM25、RRF、指标计算自动化测试
 │  ├─ .env.example
 │  └─ requirements.txt
 ├─ frontend/

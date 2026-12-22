@@ -1,0 +1,22 @@
+[
+  {"id":"D01","split":"dev","question":"我的普通款 X7 扩展坞接上屏幕后黑屏了，怎样排查？","relevant_chunk_ids":["hub-x7:1"],"expected_answer":"确认电脑 USB-C 支持视频输出，检查 HDMI 线与输入源，重新连接。"},
+  {"id":"D02","split":"dev","question":"C65 同时给两台设备供电后，为什么笔记本充电变慢了？","relevant_chunk_ids":["charger-c65:1"],"expected_answer":"多口连接后重新分配功率，取决于协议协商，可断开其他设备测试。"},
+  {"id":"D03","split":"dev","question":"E3 普通版耳机单次续航和搭配充电盒的续航分别多久？","relevant_chunk_ids":["earbuds-e3:3"],"expected_answer":"单次最长 8 小时，搭配充电盒最长 32 小时。"},
+  {"id":"D04","split":"dev","question":"X7 Pro 的 PD 输入最高支持多少 W？","relevant_chunk_ids":["hub-x7-pro:2"],"expected_answer":"140W 输入上限；电脑实际获得的功率取决于适配器、线缆及协议。"},
+  {"id":"D05","split":"dev","question":"X7 Pro 提示 V07 是什么意思，怎么解决？","relevant_chunk_ids":["hub-x7-pro:3"],"expected_answer":"显示连接协商失败；检查显示器与输入源、重连、换 HDMI 线，仍异常则记录信息联系客服。"},
+  {"id":"D06","split":"dev","question":"E3 Pro 开启 ANC 后可以使用几个小时？","relevant_chunk_ids":["earbuds-e3-pro:1"],"expected_answer":"主动降噪开启时单次最长 6 小时。"},
+  {"id":"D07","split":"dev","question":"普通版 E3 和手机连不上了，需要怎么重新配对？","relevant_chunk_ids":["earbuds-e3:1"],"expected_answer":"开启手机蓝牙，删除旧 E3 配对记录，让耳机重新进入配对模式。"},
+  {"id":"D08","split":"dev","question":"C65 充电器外壳很烫并且有异味，还能继续用吗？","relevant_chunk_ids":["charger-c65:2"],"expected_answer":"停止使用并联系售后，不自行拆卸。"},
+  {"id":"D09","split":"dev","question":"普通 X7 接了多个 USB 外设之后频繁掉线怎么解决？","relevant_chunk_ids":["hub-x7:3"],"expected_answer":"减少外设，检查连接，接入兼容 PD 电源，交叉测试线缆或端口。"},
+  {"id":"D10","split":"dev","question":"已经排查过但故障没解决，提交售后工单要准备哪些信息？","relevant_chunk_ids":["service:1"],"expected_answer":"产品型号、故障现象、已尝试步骤和联系方式；确认后提交。"},
+  {"id":"D11","split":"dev","question":"E3 普通版和 E3 Pro 关闭降噪（如支持）时的最长单次续航分别是多少？","relevant_chunk_ids":["earbuds-e3:3","earbuds-e3-pro:1"],"expected_answer":"普通 E3 最长 8 小时；E3 Pro 关闭降噪时 10 小时。不推断普通 E3 支持降噪。"},
+  {"id":"D12","split":"dev","question":"普通 X7 和 X7 Pro 的 PD 输入功率上限分别是多少？","relevant_chunk_ids":["hub-x7:2","hub-x7-pro:2"],"expected_answer":"普通 X7 为 100W，X7 Pro 为 140W。"},
+  {"id":"D13","split":"dev","question":"E3 普通版耳机支持主动降噪吗？","relevant_chunk_ids":[],"expected_answer":"无法确认；E3 Pro 支持降噪不代表普通 E3 也支持。"},
+  {"id":"D14","split":"dev","question":"E9 耳机的防水等级是多少？","relevant_chunk_ids":[],"expected_answer":"知识库没有 E9 的资料，不能编造防水等级。"},
+  {"id":"H01","split":"holdout","question":"X7 Pro 要求笔记本 USB-C 接口具备哪些视频能力？","relevant_chunk_ids":["hub-x7-pro:1"],"expected_answer":"DisplayPort Alt Mode 或兼容的视频输出功能。"},
+  {"id":"H02","split":"holdout","question":"E3 Pro 报 P02 错误码，是什么问题？","relevant_chunk_ids":["earbuds-e3-pro:2"],"expected_answer":"配对记录冲突，删除旧记录并重新进入配对模式，仍异常联系售后。"},
+  {"id":"H03","split":"holdout","question":"C65 连接的设备完全充不进电，要怎么排查？","relevant_chunk_ids":["charger-c65:3"],"expected_answer":"检查插座、线材和接口，换符合功率协议要求的线缆，仍失败记录型号和现象。"},
+  {"id":"H04","split":"holdout","question":"售后受理后工单会进入什么状态？","relevant_chunk_ids":["service:2"],"expected_answer":"受理后进入处理中；真实工单状态必须实际查询。"},
+  {"id":"H05","split":"holdout","question":"E3 普通耳机放进盒子还是充不上电，怎样检查？","relevant_chunk_ids":["earbuds-e3:2"],"expected_answer":"检查盒子电量和充电触点接触，使用干燥软布清洁触点。"},
+  {"id":"H06","split":"holdout","question":"X7 Pro 支持 Wi-Fi 7 无线网络吗？","relevant_chunk_ids":[],"expected_answer":"现有文档不包含 Wi-Fi 7 规格，无法确认。"}
+]
