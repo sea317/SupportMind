@@ -18,7 +18,7 @@ const topK = ref(3)
 // 请求策略默认 dense；响应可能返回 demo、dense 或 hybrid。
 const retrievalStrategy = ref('dense')
 const resultStrategyLabel = computed(() => ({
-  demo: '本地词面检索', dense: 'Dense 向量检索', hybrid: 'Hybrid 混合检索',
+  demo: '本地词面检索', dense: 'Dense 向量检索', hybrid: 'Hybrid 加权混合检索',
 })[result.value?.retrieval_strategy] ?? '等待检索')
 const sources = computed(() => result.value?.sources ?? [])
 const isReady = computed(() => question.value.trim().length >= 2 && !busy.value && health.value?.status === 'ok')
@@ -104,7 +104,7 @@ onMounted(initialize)
             <label class="setting">检索策略
               <select v-model="retrievalStrategy" :disabled="busy || health?.mode !== 'milvus'">
                 <option value="dense">{{ health?.mode === 'demo' ? '本地演示' : 'Dense 向量检索' }}</option>
-                <option value="hybrid">Hybrid 混合检索</option>
+                <option value="hybrid">Hybrid 加权 RRF</option>
               </select>
             </label>
             <label class="setting">检索片段 <select v-model.number="topK" :disabled="busy"><option v-for="n in [1, 2, 3, 5]" :key="n" :value="n">Top {{ n }}</option></select></label>
@@ -120,7 +120,7 @@ onMounted(initialize)
       <p v-if="result" class="strategy-caption">本次策略：{{ resultStrategyLabel }}</p>
       <p class="small muted" v-if="result && !sources.length">没有返回候选证据，请尝试补充产品型号。</p>
       <article v-for="source in sources" :key="source.chunk_id" class="source">
-        <div class="source-top"><span class="citation">[{{ source.citation }}]</span><span class="score">{{ result.retrieval_strategy === 'hybrid' ? 'RRF得分' : '相似度' }} {{ source.score.toFixed(4) }}</span></div>
+        <div class="source-top"><span class="citation">[{{ source.citation }}]</span><span class="score">{{ result.retrieval_strategy === 'hybrid' ? '加权RRF得分' : '相似度' }} {{ source.score.toFixed(4) }}</span></div>
         <h3>{{ source.title }}</h3><span class="filename">{{ source.filename }} / {{ source.chunk_id }}</span><p>{{ source.text }}</p>
       </article>
       <p v-if="sources.length" class="small muted">以上为候选证据，不代表每个片段都被模型引用。{{ result.retrieval_strategy === 'hybrid' ? 'RRF 得分基于两路排名，不能与余弦相似度直接比较。' : '相似度不等于答案正确率。' }}</p>

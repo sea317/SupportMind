@@ -1,0 +1,625 @@
+{
+  "config": {
+    "split": "holdout",
+    "top_k": 3,
+    "candidate_k": 10,
+    "rrf_constant": 60,
+    "equal_weights": {
+      "dense": 1.0,
+      "bm25": 1.0
+    },
+    "weighted_weights": {
+      "dense": 0.7,
+      "bm25": 0.3
+    },
+    "chunk_count": 18,
+    "embedding_model": "Pro/BAAI/bge-m3",
+    "collection": "supportmind_day1_eb7a4542ea2fbda4",
+    "method_note": "Dense 取共享 Dense 候选前 K；两个 Hybrid 对同一组 Dense/BM25 候选分别做等权和加权 RRF。耗时使用共享候选查询时间，各 Hybrid 加上 BM25 与各自 RRF 耗时，不含 LLM；无答案问题不计入检索指标。等权使用 1/1 以复现旧版分数，加权使用归一化权重，两种 RRF 的分数绝对值不可直接比较。"
+  },
+  "summary": {
+    "dense": {
+      "answerable_count": 5,
+      "unanswerable_count": 1,
+      "hit_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr_at_k": 1.0,
+      "mean_retrieval_ms": 609.38
+    },
+    "hybrid_equal": {
+      "answerable_count": 5,
+      "unanswerable_count": 1,
+      "hit_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr_at_k": 0.9,
+      "mean_retrieval_ms": 609.48
+    },
+    "hybrid_weighted": {
+      "answerable_count": 5,
+      "unanswerable_count": 1,
+      "hit_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "mrr_at_k": 1.0,
+      "mean_retrieval_ms": 609.47
+    }
+  },
+  "details": [
+    {
+      "id": "H01",
+      "split": "holdout",
+      "question": "X7 Pro 要求笔记本 USB-C 接口具备哪些视频能力？",
+      "relevant_chunk_ids": [
+        "hub-x7-pro:1"
+      ],
+      "expected_answer": "DisplayPort Alt Mode 或兼容的视频输出功能。",
+      "dense_candidates": [
+        "hub-x7-pro:1",
+        "hub-x7-pro:2",
+        "hub-x7:1",
+        "hub-x7-pro:3",
+        "hub-x7:2",
+        "hub-x7:3",
+        "charger-c65:1",
+        "earbuds-e3-pro:1",
+        "earbuds-e3-pro:2",
+        "earbuds-e3-pro:3"
+      ],
+      "bm25_candidates": [
+        "hub-x7-pro:1",
+        "hub-x7:1",
+        "charger-c65:1",
+        "hub-x7-pro:2",
+        "hub-x7-pro:3",
+        "hub-x7:3",
+        "hub-x7:2",
+        "charger-c65:3",
+        "earbuds-e3-pro:2",
+        "earbuds-e3-pro:1"
+      ],
+      "dense": {
+        "results": [
+          {
+            "chunk_id": "hub-x7-pro:1",
+            "score": 0.769732
+          },
+          {
+            "chunk_id": "hub-x7-pro:2",
+            "score": 0.662648
+          },
+          {
+            "chunk_id": "hub-x7:1",
+            "score": 0.653801
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 2082.34
+      },
+      "hybrid_equal": {
+        "results": [
+          {
+            "chunk_id": "hub-x7-pro:1",
+            "score": 0.032787
+          },
+          {
+            "chunk_id": "hub-x7:1",
+            "score": 0.032002
+          },
+          {
+            "chunk_id": "hub-x7-pro:2",
+            "score": 0.031754
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 2082.46
+      },
+      "hybrid_weighted": {
+        "results": [
+          {
+            "chunk_id": "hub-x7-pro:1",
+            "score": 0.016393
+          },
+          {
+            "chunk_id": "hub-x7-pro:2",
+            "score": 0.015978
+          },
+          {
+            "chunk_id": "hub-x7:1",
+            "score": 0.01595
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 2082.44
+      }
+    },
+    {
+      "id": "H02",
+      "split": "holdout",
+      "question": "E3 Pro 报 P02 错误码，是什么问题？",
+      "relevant_chunk_ids": [
+        "earbuds-e3-pro:2"
+      ],
+      "expected_answer": "配对记录冲突，删除旧记录并重新进入配对模式，仍异常联系售后。",
+      "dense_candidates": [
+        "earbuds-e3-pro:2",
+        "hub-x7-pro:3",
+        "earbuds-e3-pro:1",
+        "earbuds-e3:1",
+        "earbuds-e3-pro:3",
+        "hub-x7-pro:1",
+        "hub-x7-pro:2",
+        "hub-x7:3",
+        "earbuds-e3:2",
+        "charger-c65:3"
+      ],
+      "bm25_candidates": [
+        "earbuds-e3-pro:2",
+        "hub-x7-pro:3",
+        "earbuds-e3-pro:1",
+        "earbuds-e3-pro:3",
+        "charger-c65:2",
+        "charger-c65:3",
+        "hub-x7-pro:2",
+        "earbuds-e3:3",
+        "hub-x7-pro:1",
+        "earbuds-e3:1"
+      ],
+      "dense": {
+        "results": [
+          {
+            "chunk_id": "earbuds-e3-pro:2",
+            "score": 0.705224
+          },
+          {
+            "chunk_id": "hub-x7-pro:3",
+            "score": 0.591947
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:1",
+            "score": 0.497446
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 309.88
+      },
+      "hybrid_equal": {
+        "results": [
+          {
+            "chunk_id": "earbuds-e3-pro:2",
+            "score": 0.032787
+          },
+          {
+            "chunk_id": "hub-x7-pro:3",
+            "score": 0.032258
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:1",
+            "score": 0.031746
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 309.97
+      },
+      "hybrid_weighted": {
+        "results": [
+          {
+            "chunk_id": "earbuds-e3-pro:2",
+            "score": 0.016393
+          },
+          {
+            "chunk_id": "hub-x7-pro:3",
+            "score": 0.016129
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:1",
+            "score": 0.015873
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 309.96
+      }
+    },
+    {
+      "id": "H03",
+      "split": "holdout",
+      "question": "C65 连接的设备完全充不进电，要怎么排查？",
+      "relevant_chunk_ids": [
+        "charger-c65:3"
+      ],
+      "expected_answer": "检查插座、线材和接口，换符合功率协议要求的线缆，仍失败记录型号和现象。",
+      "dense_candidates": [
+        "charger-c65:3",
+        "charger-c65:1",
+        "charger-c65:2",
+        "hub-x7:3",
+        "earbuds-e3:2",
+        "hub-x7:2",
+        "earbuds-e3-pro:3",
+        "earbuds-e3-pro:2",
+        "hub-x7-pro:2",
+        "hub-x7-pro:3"
+      ],
+      "bm25_candidates": [
+        "charger-c65:1",
+        "charger-c65:3",
+        "earbuds-e3-pro:3",
+        "service:1",
+        "hub-x7:2",
+        "hub-x7:3",
+        "charger-c65:2",
+        "earbuds-e3:1",
+        "hub-x7-pro:2",
+        "hub-x7-pro:3"
+      ],
+      "dense": {
+        "results": [
+          {
+            "chunk_id": "charger-c65:3",
+            "score": 0.701466
+          },
+          {
+            "chunk_id": "charger-c65:1",
+            "score": 0.661055
+          },
+          {
+            "chunk_id": "charger-c65:2",
+            "score": 0.628722
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 318.96
+      },
+      "hybrid_equal": {
+        "results": [
+          {
+            "chunk_id": "charger-c65:1",
+            "score": 0.032522
+          },
+          {
+            "chunk_id": "charger-c65:3",
+            "score": 0.032522
+          },
+          {
+            "chunk_id": "charger-c65:2",
+            "score": 0.030798
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 0.5
+        },
+        "retrieval_ms": 319.06
+      },
+      "hybrid_weighted": {
+        "results": [
+          {
+            "chunk_id": "charger-c65:3",
+            "score": 0.016314
+          },
+          {
+            "chunk_id": "charger-c65:1",
+            "score": 0.016208
+          },
+          {
+            "chunk_id": "charger-c65:2",
+            "score": 0.015589
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 319.05
+      }
+    },
+    {
+      "id": "H04",
+      "split": "holdout",
+      "question": "售后受理后工单会进入什么状态？",
+      "relevant_chunk_ids": [
+        "service:2"
+      ],
+      "expected_answer": "受理后进入处理中；真实工单状态必须实际查询。",
+      "dense_candidates": [
+        "service:2",
+        "service:1",
+        "service:3",
+        "charger-c65:2",
+        "earbuds-e3:2",
+        "earbuds-e3-pro:2",
+        "hub-x7:3",
+        "earbuds-e3-pro:1",
+        "earbuds-e3-pro:3",
+        "hub-x7-pro:3"
+      ],
+      "bm25_candidates": [
+        "service:2",
+        "service:1",
+        "earbuds-e3-pro:2",
+        "service:3",
+        "charger-c65:2",
+        "charger-c65:3",
+        "hub-x7-pro:3"
+      ],
+      "dense": {
+        "results": [
+          {
+            "chunk_id": "service:2",
+            "score": 0.775812
+          },
+          {
+            "chunk_id": "service:1",
+            "score": 0.713606
+          },
+          {
+            "chunk_id": "service:3",
+            "score": 0.564971
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 310.06
+      },
+      "hybrid_equal": {
+        "results": [
+          {
+            "chunk_id": "service:2",
+            "score": 0.032787
+          },
+          {
+            "chunk_id": "service:1",
+            "score": 0.032258
+          },
+          {
+            "chunk_id": "service:3",
+            "score": 0.031498
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 310.16
+      },
+      "hybrid_weighted": {
+        "results": [
+          {
+            "chunk_id": "service:2",
+            "score": 0.016393
+          },
+          {
+            "chunk_id": "service:1",
+            "score": 0.016129
+          },
+          {
+            "chunk_id": "service:3",
+            "score": 0.015799
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 310.14
+      }
+    },
+    {
+      "id": "H05",
+      "split": "holdout",
+      "question": "E3 普通耳机放进盒子还是充不上电，怎样检查？",
+      "relevant_chunk_ids": [
+        "earbuds-e3:2"
+      ],
+      "expected_answer": "检查盒子电量和充电触点接触，使用干燥软布清洁触点。",
+      "dense_candidates": [
+        "earbuds-e3:2",
+        "earbuds-e3-pro:3",
+        "earbuds-e3:1",
+        "earbuds-e3-pro:2",
+        "earbuds-e3:3",
+        "charger-c65:3",
+        "earbuds-e3-pro:1",
+        "charger-c65:2",
+        "hub-x7:3",
+        "hub-x7:2"
+      ],
+      "bm25_candidates": [
+        "earbuds-e3-pro:2",
+        "earbuds-e3-pro:1",
+        "earbuds-e3:2",
+        "earbuds-e3-pro:3",
+        "earbuds-e3:1",
+        "earbuds-e3:3",
+        "hub-x7-pro:2",
+        "hub-x7-pro:1",
+        "charger-c65:3",
+        "hub-x7:3"
+      ],
+      "dense": {
+        "results": [
+          {
+            "chunk_id": "earbuds-e3:2",
+            "score": 0.70326
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:3",
+            "score": 0.655081
+          },
+          {
+            "chunk_id": "earbuds-e3:1",
+            "score": 0.633868
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 297.63
+      },
+      "hybrid_equal": {
+        "results": [
+          {
+            "chunk_id": "earbuds-e3:2",
+            "score": 0.032266
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:2",
+            "score": 0.032018
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:3",
+            "score": 0.031754
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 297.75
+      },
+      "hybrid_weighted": {
+        "results": [
+          {
+            "chunk_id": "earbuds-e3:2",
+            "score": 0.016237
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:3",
+            "score": 0.015978
+          },
+          {
+            "chunk_id": "earbuds-e3-pro:2",
+            "score": 0.015856
+          }
+        ],
+        "metrics": {
+          "hit_at_k": 1.0,
+          "recall_at_k": 1.0,
+          "mrr_at_k": 1.0
+        },
+        "retrieval_ms": 297.74
+      }
+    },
+    {
+      "id": "H06",
+      "split": "holdout",
+      "question": "X7 Pro 支持 Wi-Fi 7 无线网络吗？",
+      "relevant_chunk_ids": [],
+      "expected_answer": "现有文档不包含 Wi-Fi 7 规格，无法确认。",
+      "dense_candidates": [
+        "hub-x7-pro:1",
+        "hub-x7-pro:2",
+        "hub-x7-pro:3",
+        "hub-x7:2",
+        "hub-x7:1",
+        "hub-x7:3",
+        "earbuds-e3-pro:1",
+        "earbuds-e3-pro:2",
+        "earbuds-e3-pro:3",
+        "charger-c65:1"
+      ],
+      "bm25_candidates": [
+        "hub-x7-pro:1",
+        "hub-x7-pro:2",
+        "earbuds-e3-pro:1",
+        "hub-x7:2",
+        "hub-x7:1",
+        "hub-x7-pro:3",
+        "earbuds-e3-pro:2",
+        "earbuds-e3-pro:3",
+        "earbuds-e3:2",
+        "earbuds-e3:3"
+      ],
+      "dense": {
+        "results": [
+          {
+            "chunk_id": "hub-x7-pro:1",
+            "score": 0.642613
+          },
+          {
+            "chunk_id": "hub-x7-pro:2",
+            "score": 0.620472
+          },
+          {
+            "chunk_id": "hub-x7-pro:3",
+            "score": 0.587091
+          }
+        ],
+        "metrics": null,
+        "retrieval_ms": 337.41
+      },
+      "hybrid_equal": {
+        "results": [
+          {
+            "chunk_id": "hub-x7-pro:1",
+            "score": 0.032787
+          },
+          {
+            "chunk_id": "hub-x7-pro:2",
+            "score": 0.032258
+          },
+          {
+            "chunk_id": "hub-x7:2",
+            "score": 0.03125
+          }
+        ],
+        "metrics": null,
+        "retrieval_ms": 337.5
+      },
+      "hybrid_weighted": {
+        "results": [
+          {
+            "chunk_id": "hub-x7-pro:1",
+            "score": 0.016393
+          },
+          {
+            "chunk_id": "hub-x7-pro:2",
+            "score": 0.016129
+          },
+          {
+            "chunk_id": "hub-x7-pro:3",
+            "score": 0.015657
+          }
+        ],
+        "metrics": null,
+        "retrieval_ms": 337.48
+      }
+    }
+  ]
+}

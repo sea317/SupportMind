@@ -58,13 +58,17 @@ def record(hits, expected: list[str], elapsed_ms: float) -> dict:
 def main() -> None:
     from .bm25 import BM25Retriever
     from .config import DATA_DIR, Settings
-    from .hybrid import rrf_fuse
+    from .hybrid import DEFAULT_DENSE_WEIGHT, rrf_fuse
     from .knowledge import MilvusRetriever, load_chunks
 
-    parser = argparse.ArgumentParser(description="Compare Dense and Hybrid retrieval on labeled questions")
+    parser = argparse.ArgumentParser(description="Compare Dense, equal RRF and weighted RRF on labeled questions")
     parser.add_argument("--split", choices=["dev", "holdout", "all"], default="dev")
     parser.add_argument("--top-k", type=int, choices=range(1, 11), default=3)
+    parser.add_argument("--dense-weight", type=float, default=DEFAULT_DENSE_WEIGHT,
+                        help="加权 RRF 的 Dense 权重；BM25 权重为 1 减去该值")
     args = parser.parse_args()
+    if not 0 <= args.dense_weight <= 1:
+        parser.error("--dense-weight must be between 0 and 1")
 
     settings = Settings.from_env()
     if settings.mode != "milvus":
@@ -86,17 +90,20 @@ def main() -> None:
     k = args.top_k
     candidate_k = max(10, k)
     rrf_constant = 60
+    weights = [args.dense_weight, 1.0 - args.dense_weight]
+    strategies = ("dense", "hybrid_equal", "hybrid_weighted")
     lexical = BM25Retriever(chunks)
     dense = MilvusRetriever(chunks, settings)
     details = []
 
     print(f"语料 {len(chunks)} 片段 | {args.split} {len(questions)} 题 | Top-{k} | 候选 Top-{candidate_k}")
+    print(f"加权 RRF：Dense={weights[0]:.2f}, BM25={weights[1]:.2f}")
     try:
         for item in questions:
             question = item["question"]
             expected = item["relevant_chunk_ids"]
 
-            # 每道题只调用一次问题 Embedding。两种策略共享相同 Dense 候选。
+            # 每道题只调用一次问题 Embedding，三种策略共享相同 Dense 候选。
             start = perf_counter()
             dense_candidates = dense.search(question, candidate_k)
             dense_ms = (perf_counter() - start) * 1000
@@ -104,39 +111,54 @@ def main() -> None:
 
             start = perf_counter()
             lexical_hits = lexical.search(question, candidate_k)
-            hybrid_hits = rrf_fuse([dense_candidates, lexical_hits], k, rrf_constant)
-            extra_ms = (perf_counter() - start) * 1000
+            lexical_ms = (perf_counter() - start) * 1000
+
+            # 同一组 Dense / BM25 候选分别执行两种 RRF，保证公平对比。
+            ranked_lists = [dense_candidates, lexical_hits]
+            start = perf_counter()
+            equal_hits = rrf_fuse(ranked_lists, k, rrf_constant)
+            equal_ms = (perf_counter() - start) * 1000
+
+            start = perf_counter()
+            weighted_hits = rrf_fuse(ranked_lists, k, rrf_constant, weights=weights)
+            weighted_ms = (perf_counter() - start) * 1000
 
             row = {
                 **item,
+                # 保存两路原始排名，方便定位 RRF 失败或并列原因。
+                "dense_candidates": [h.chunk.chunk_id for h in dense_candidates],
+                "bm25_candidates": [h.chunk.chunk_id for h in lexical_hits],
                 "dense": record(dense_hits, expected, dense_ms),
-                "hybrid": record(hybrid_hits, expected, dense_ms + extra_ms),
+                "hybrid_equal": record(equal_hits, expected, dense_ms + lexical_ms + equal_ms),
+                "hybrid_weighted": record(weighted_hits, expected, dense_ms + lexical_ms + weighted_ms),
             }
             details.append(row)
 
-            # 控制台逐题显示两个检索策略的首位文档及单题 Recall。
+            # 控制台逐题显示三种检索策略的首位文档及单题 Recall。
             print(f"{item['id']} | {question}")
-            for strategy in ("dense", "hybrid"):
+            for strategy in strategies:
                 entry = row[strategy]
                 first = entry["results"][0]["chunk_id"] if entry["results"] else "无"
                 score = entry["metrics"]
                 recall = f"{score['recall_at_k']:.3f}" if score is not None else "不计入"
-                print(f"  {strategy:6s} 第一名={first:20s} Recall@{k}={recall}")
+                print(f"  {strategy:16s} 第一名={first:20s} Recall@{k}={recall}")
     finally:
         dense.close()
         lexical.close()
 
-    summary = {strategy: summarize(details, strategy) for strategy in ("dense", "hybrid")}
+    summary = {strategy: summarize(details, strategy) for strategy in strategies}
     report = {
         "config": {
             "split": args.split,
             "top_k": k,
             "candidate_k": candidate_k,
             "rrf_constant": rrf_constant,
+            "equal_weights": {"dense": 1.0, "bm25": 1.0},
+            "weighted_weights": {"dense": weights[0], "bm25": round(weights[1], 10)},
             "chunk_count": len(chunks),
             "embedding_model": settings.embedding_model,
             "collection": dense.collection,
-            "method_note": "Dense 直接取共享 Dense 候选的前 K；Hybrid 对同一批 Dense 候选和 BM25 候选做 RRF。耗时使用共享候选查询时间，Hybrid 加上 BM25 与 RRF 的额外耗时，不含 LLM；无答案问题不计入检索指标。",
+            "method_note": "Dense 取共享 Dense 候选前 K；两个 Hybrid 对同一组 Dense/BM25 候选分别做等权和加权 RRF。耗时使用共享候选查询时间，各 Hybrid 加上 BM25 与各自 RRF 耗时，不含 LLM；无答案问题不计入检索指标。等权使用 1/1 以复现旧版分数，加权使用归一化权重，两种 RRF 的分数绝对值不可直接比较。",
         },
         "summary": summary,
         "details": details,
@@ -148,9 +170,9 @@ def main() -> None:
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("\n=== 检索评估结果 ===")
-    print(f"{'方案':<10} {'Hit@K':>9} {'Recall@K':>10} {'MRR@K':>9} {'平均检索ms':>10}")
+    print(f"{'方案':<16} {'Hit@K':>9} {'Recall@K':>10} {'MRR@K':>9} {'平均检索ms':>10}")
     for strategy, stats in summary.items():
-        print(f"{strategy:<10} {str(stats['hit_at_k']):>9} {str(stats['recall_at_k']):>10} "
+        print(f"{strategy:<16} {str(stats['hit_at_k']):>9} {str(stats['recall_at_k']):>10} "
               f"{str(stats['mrr_at_k']):>9} {str(stats['mean_retrieval_ms']):>10}")
     print(f"明细已保存：{path}")
 

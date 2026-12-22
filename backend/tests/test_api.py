@@ -93,7 +93,8 @@ def test_switch_dense_and_hybrid_without_api(monkeypatch):
             assert result['retrieval_strategy'] == strategy
             assert len(result['sources']) == 3
             if strategy == 'hybrid':
-                assert 0 < result['sources'][0]['score'] <= 0.033
+                # 0.7 + 0.3 = 1，因此最大加权 RRF 得分（含四舍五入）约为 1 / 61。
+                assert 0 < result['sources'][0]['score'] <= 0.0164
             else:
                 assert result['sources'][0]['score'] == 0.9
 

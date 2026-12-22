@@ -78,7 +78,7 @@ MILVUS_TOKEN=
 {"question":"X7 USB-C 扩展坞连接显示器没有画面，怎么解决？","top_k":3,"retrieval_strategy":"hybrid"}
 ```
 
-`retrieval_strategy` 允许 `dense`（默认）或 `hybrid`。真实模式下可在网页下拉框切换两种策略，Hybrid 默认每路召回至少 10 个候选，再用 RRF（常数 60）融合取最终 Top-K。demo 模式仅支持原有本地词面检索，不能使用 Hybrid。
+`retrieval_strategy` 允许 `dense`（默认）或 `hybrid`。真实模式下可在网页下拉框切换两种策略，Hybrid 默认每路召回至少 10 个候选，再用加权 RRF（常数 60，Dense 0.7 / BM25 0.3）融合取最终 Top-K。网页和 API 均使用 `app/hybrid.py` 中的默认 Dense 权重。demo 模式仅支持原有本地词面检索，不能使用 Hybrid。
 
 响应字段：`answer`（答案）、`sources`（候选文档片段，含编号、文件名、文本与得分）、`mode`（demo/milvus）、`retrieval_strategy`（实际执行：demo/dense/hybrid）、`latency_ms`（后端处理耗时）。Dense 得分是余弦相似度，Hybrid 得分是 RRF 排名融合分数，两者不能直接比较，更不代表回答正确率；候选证据也不一定全部被生成模型引用。
 
@@ -96,7 +96,7 @@ MILVUS_TOKEN=
 python -m app.bm25 "E3 耳机单次续航多久？"
 ```
 
-**当前验证状态：** Day 1 已由开发者在 Windows 环境跑通真实 RAG 和网页联调；Day 2 的 BM25、RRF 及 API 策略切换共 12 项测试已在本地通过。后续新增评估指标测试与真实检索对照实验等待本地验收。
+**当前验证状态：** Day 1 已由开发者在 Windows 环境跑通真实 RAG 和网页联调；Day 2 初版 BM25、RRF 及 API 策略切换共 12 项测试曾在本地通过，初版开发集实测发现等权 RRF 有排名退化。后续加权融合及新增指标测试需要重新运行全量测试、三策略对照及网页联调。
 
 **前端构建检查**（frontend）：
 
@@ -114,9 +114,9 @@ npm run build
 python -m app.evaluate --split dev --top-k 3
 ```
 
-每题仅执行一次真实 Dense 候选查询（消耗 Embedding 调用，不使用聊天模型），Dense 从共享结果中取前 K，Hybrid 使用该候选和 BM25 结果进行 RRF。输出 Hit@K、Recall@K、MRR@K、平均检索耗时及逐题结果，并保存到 `backend/evaluation/results/`。耗时包含共有的候选查询，Hybrid 额外计入 BM25 与 RRF；不等于网页端到端响应时间。无答案问题不计入检索指标，因此不能用此表证明拒答准确率。
+每题仅执行一次真实 Dense 候选查询（消耗 Embedding 调用，不使用聊天模型），对照三种方案：`dense`（取共享结果前 K）、`hybrid_equal`（旧版等权 RRF，权重 1/1）、`hybrid_weighted`（默认 0.7/0.3 加权 RRF，与网页一致）。使用同一组 Dense/BM25 候选，输出 Hit@K、Recall@K、MRR@K、平均检索耗时及两路原始排名与逐题结果，并保存到 `backend/evaluation/results/`。耗时包含共有的候选查询，两个 Hybrid 分别额外计入 BM25 与自己的 RRF；不等于网页端到端响应时间。无答案问题不计入检索指标。
 
-调参仅使用 dev，确定策略后再执行 `python -m app.evaluate --split holdout --top-k 3` 观察留出集结果。不要预设混合检索一定更好。
+可用 `--dense-weight 0.8` 在开发集上测试其他权重（BM25 权重自动为 0.2），仅影响本次评估，不修改网页默认配置。初次等权实验真实记录见 `backend/evaluation/analysis_dev.md`。调参仅使用 dev，确定策略和权重后再执行 `python -m app.evaluate --split holdout --top-k 3`（必要时传入已选权重）观察留出集结果。不要预设混合检索一定更好。
 
 ## 05 / 代码地图
 
