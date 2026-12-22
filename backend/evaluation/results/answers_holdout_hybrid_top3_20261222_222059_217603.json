@@ -1,0 +1,366 @@
+{
+  "config": {
+    "split": "holdout",
+    "strategy": "hybrid",
+    "top_k": 3,
+    "embedding_model": "Pro/BAAI/bge-m3",
+    "llm_model": "deepseek-v4-flash",
+    "chunk_count": 18,
+    "cost_note": "Token 仅来自聊天模型返回，不包括 Embedding 请求。"
+  },
+  "summary": {
+    "questions": 6,
+    "completed": 6,
+    "errors": 0,
+    "answerable_completed": 5,
+    "answerable_with_citation": 5,
+    "answers_with_invalid_citations": 0,
+    "p50_latency_ms": 3378.5,
+    "p95_latency_ms": 5771,
+    "average_retrieval_ms": 676.83,
+    "average_generation_ms": 2863.5,
+    "total_token_coverage": 6,
+    "reported_total_tokens": 4607,
+    "answer_correctness": null,
+    "faithfulness": null,
+    "refusal_accuracy": null,
+    "review_note": "引用编号存在性不等于引用忠实度。答案正确性、证据支持性及无答案拒答必须人工核对；未完成的指标保持 null。"
+  },
+  "details": [
+    {
+      "id": "H01",
+      "split": "holdout",
+      "question": "X7 Pro 要求笔记本 USB-C 接口具备哪些视频能力？",
+      "relevant_chunk_ids": [
+        "hub-x7-pro:1"
+      ],
+      "expected_answer": "DisplayPort Alt Mode 或兼容的视频输出功能。",
+      "status": "ok",
+      "answer": "**X7 Pro 对笔记本 USB-C 接口的视频能力要求：**\n\n- 笔记本的 USB-C 接口需要支持 **DisplayPort Alt Mode**，或具备与之兼容的视频输出功能，否则 X7 Pro 的 HDMI 接口无法输出画面 [S1]。\n- 如果连接显示器后没有画面，可以先按以下步骤排查 [S1]：\n  1. 确认笔记本的 USB-C 接口支持视频输出；\n  2. 确认显示器的输入源选择正确；\n  3. 换用一条已验证正常的 HDMI 线缆再次测试。\n\n**补充说明：**\n- 普通版 X7 也要求 USB-C 接口支持 DisplayPort Alt Mode 或兼容的视频输出 [S3]，但 X7 Pro 的规格不能套用到普通版 X7 [S1]，因此两者应分别参照各自的手册。\n- 如果笔记本 USB-C 接口仅支持充电和数据传输，就无法通过该接口输出视频 [S3]。\n- 证据 S2 只涉及 PD 充电输入功率上限，与视频输出能力无关，因此这里不展开说明。",
+      "sources": [
+        {
+          "citation": "S1",
+          "chunk_id": "hub-x7-pro:1",
+          "title": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7-pro.md",
+          "text": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）\n视频输出兼容性\nX7 Pro 的 HDMI 视频输出需要电脑 USB-C 接口支持 DisplayPort Alt Mode 或兼容的视频输出功能。如显示器无法显示画面，先确认电脑接口和显示器输入源，再换用已验证正常的 HDMI 线缆。X7 Pro 的规格不能套用到普通版 X7。",
+          "score": 0.0164
+        },
+        {
+          "citation": "S2",
+          "chunk_id": "hub-x7-pro:2",
+          "title": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7-pro.md",
+          "text": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）\nPD 输入功率\nX7 Pro 的 USB Power Delivery 输入功率上限为 140W，实际供给电脑的功率取决于适配器、线缆以及电脑支持的充电协议。为保证兼容性，应选择符合设备要求的适配器和线缆。普通版 X7 的功率规格与 Pro 版本不同。",
+          "score": 0.016
+        },
+        {
+          "citation": "S3",
+          "chunk_id": "hub-x7:1",
+          "title": "X7 USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7.md",
+          "text": "X7 USB-C 多功能扩展坞使用手册（虚构产品）\n显示器无画面\nX7 扩展坞通过 HDMI 输出视频，电脑的 USB-C 接口必须支持 DisplayPort Alt Mode 或兼容的视频输出功能。若显示器没有画面，先确认电脑接口支持视频输出，再检查 HDMI 线材和显示器输入源。可拔掉扩展坞并重新连接，尝试另一条 HDMI 线。如果电脑的 USB-C 口仅支持充电和数据传输，无法通过该接口输出视频。",
+          "score": 0.0159
+        }
+      ],
+      "mode": "milvus",
+      "retrieval_strategy": "hybrid",
+      "retrieval_ms": 1494,
+      "generation_ms": 4276,
+      "token_usage": {
+        "input_tokens": 516,
+        "output_tokens": 303,
+        "total_tokens": 819
+      },
+      "latency_ms": 5771,
+      "citation_check": {
+        "cited": [
+          "S1",
+          "S3"
+        ],
+        "invalid": [],
+        "has_citations": true,
+        "all_citations_exist": true
+      }
+    },
+    {
+      "id": "H02",
+      "split": "holdout",
+      "question": "E3 Pro 报 P02 错误码，是什么问题？",
+      "relevant_chunk_ids": [
+        "earbuds-e3-pro:2"
+      ],
+      "expected_answer": "配对记录冲突，删除旧记录并重新进入配对模式，仍异常联系售后。",
+      "status": "ok",
+      "answer": "## E3 Pro 报 P02：配对记录冲突\n\n根据 E3 Pro 使用手册，P02 提示表示**配对记录冲突**（属于配对故障）[S1]。可按以下步骤处理：\n\n1. **删除旧记录**：在手机的蓝牙列表中，删除旧的 E3 Pro 蓝牙记录 [S1]。\n2. **将两只耳机复位到充电盒**：把两只耳机都放回充电盒 [S1]。\n3. **重新配对**：按使用说明让耳机重新进入配对模式，然后再配对 [S1]。\n4. **若 P02 仍出现**：联系售后，并提供 P02 这个提示代码 [S1]。\n\n补充说明：知识库中没有给出 P02 的其他成因或更多排查项；如果完成上述步骤后问题依旧，建议按第 4 步联系售后确认。其他型号的错误码（如扩展坞的 V07）不适用于 E3 Pro，因此这里不作参考 [S2]。",
+      "sources": [
+        {
+          "citation": "S1",
+          "chunk_id": "earbuds-e3-pro:2",
+          "title": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）",
+          "filename": "earbuds-e3-pro.md",
+          "text": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）\n配对故障 P02\nE3 Pro 出现 P02 提示表示配对记录冲突。请先在手机中删除旧的 E3 Pro 蓝牙记录，然后将两只耳机放回充电盒，按使用说明重新进入配对模式。若提示仍出现，联系售后并提供 P02 错误码。",
+          "score": 0.0164
+        },
+        {
+          "citation": "S2",
+          "chunk_id": "hub-x7-pro:3",
+          "title": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7-pro.md",
+          "text": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）\n视频故障 V07\nX7 Pro 出现 V07 错误码表示显示连接协商失败。请确认显示器已开启并选择正确的 HDMI 输入源，断开扩展坞后重新连接，再尝试更换 HDMI 线。仍出现 V07 时，记录电脑型号、显示器型号与错误码并联系售后。",
+          "score": 0.0161
+        },
+        {
+          "citation": "S3",
+          "chunk_id": "earbuds-e3-pro:1",
+          "title": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）",
+          "filename": "earbuds-e3-pro.md",
+          "text": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）\n降噪与续航\nE3 Pro 支持主动降噪（ANC）。关闭主动降噪时，耳机单次最长续航 10 小时，搭配充电盒最长续航 40 小时；开启主动降噪时，耳机单次最长续航 6 小时。实际续航受音量和环境影响。该规格仅适用于 E3 Pro，不代表普通版 E3。",
+          "score": 0.0159
+        }
+      ],
+      "mode": "milvus",
+      "retrieval_strategy": "hybrid",
+      "retrieval_ms": 824,
+      "generation_ms": 2143,
+      "token_usage": {
+        "input_tokens": 489,
+        "output_tokens": 321,
+        "total_tokens": 810
+      },
+      "latency_ms": 2967,
+      "citation_check": {
+        "cited": [
+          "S1",
+          "S2"
+        ],
+        "invalid": [],
+        "has_citations": true,
+        "all_citations_exist": true
+      }
+    },
+    {
+      "id": "H03",
+      "split": "holdout",
+      "question": "C65 连接的设备完全充不进电，要怎么排查？",
+      "relevant_chunk_ids": [
+        "charger-c65:3"
+      ],
+      "expected_answer": "检查插座、线材和接口，换符合功率协议要求的线缆，仍失败记录型号和现象。",
+      "status": "ok",
+      "answer": "针对 C65 连接设备完全充不进电，可按以下顺序排查（依据知识库中的 C65 常见问题）：\n\n1. **检查供电与连接**：确认电源插座正常，检查充电线以及设备接口是否有松动、异物或损坏 [S1]。\n2. **更换线缆测试**：换一根符合设备功率和协议要求的线缆再试 [S1]。\n3. **若使用了多个接口**：C65 同时连接 USB-C2 设备后会在接口间重新分配功率，具体输出取决于协议协商；可先断开其他设备，再重新连接目标设备测试 [S2]。\n4. **观察温度与外观**：正常工作时外壳可能温热，应放在干燥通风处、不要覆盖；若出现持续过热、异味、外壳变形或异常声音，请停止使用并联系售后，不要自行拆卸 [S3]。\n5. **仍无法充电时**：记录设备型号、充电器型号和测试现象，供售后判断 [S1]。\n\n如果换线、单口直连后仍完全无反应，建议带上上述记录联系售后进一步确认。本版本无法查询工单或产品状态，也无法代为创建工单；如需判断保修等具体规则，请补充购买信息和产品型号，我再依据可确认的资料说明。",
+      "sources": [
+        {
+          "citation": "S1",
+          "chunk_id": "charger-c65:3",
+          "title": "C65 氮化镓充电器常见问题（虚构产品）",
+          "filename": "charger-c65.md",
+          "text": "C65 氮化镓充电器常见问题（虚构产品）\n设备无法充电\n检查电源插座、充电线以及设备接口。更换一根符合功率和协议要求的线缆进行测试。如果仍无法充电，记录设备型号、充电器型号和测试现象，以便售后判断。",
+          "score": 0.0163
+        },
+        {
+          "citation": "S2",
+          "chunk_id": "charger-c65:1",
+          "title": "C65 氮化镓充电器常见问题（虚构产品）",
+          "filename": "charger-c65.md",
+          "text": "C65 氮化镓充电器常见问题（虚构产品）\n多口功率分配\nC65 充电器单独使用 USB-C1 接口时最高输出 65W，同时连接 USB-C2 设备后，功率会在两个接口之间重新分配，具体输出取决于设备的协议协商。若新增设备后笔记本充电变慢，可先断开其他设备并重新连接电脑。",
+          "score": 0.0162
+        },
+        {
+          "citation": "S3",
+          "chunk_id": "charger-c65:2",
+          "title": "C65 氮化镓充电器常见问题（虚构产品）",
+          "filename": "charger-c65.md",
+          "text": "C65 氮化镓充电器常见问题（虚构产品）\n充电温度\nC65 在正常工作时外壳可能温热。应放在干燥、通风的位置，不要用布料覆盖。出现持续过热、异味、外壳变形或异常声音时，停止使用并联系售后，不自行拆卸。",
+          "score": 0.0156
+        }
+      ],
+      "mode": "milvus",
+      "retrieval_strategy": "hybrid",
+      "retrieval_ms": 824,
+      "generation_ms": 3067,
+      "token_usage": {
+        "input_tokens": 444,
+        "output_tokens": 444,
+        "total_tokens": 888
+      },
+      "latency_ms": 3891,
+      "citation_check": {
+        "cited": [
+          "S1",
+          "S2",
+          "S3"
+        ],
+        "invalid": [],
+        "has_citations": true,
+        "all_citations_exist": true
+      }
+    },
+    {
+      "id": "H04",
+      "split": "holdout",
+      "question": "售后受理后工单会进入什么状态？",
+      "relevant_chunk_ids": [
+        "service:2"
+      ],
+      "expected_answer": "受理后进入处理中；真实工单状态必须实际查询。",
+      "status": "ok",
+      "answer": "工单状态流转规则如下 [S1]：\n\n1. **新工单**：状态为“待处理” [S1]。\n2. **客服受理后**：状态变更为“处理中” [S1]。\n3. **处理完成**：状态变更为“已解决” [S1]。\n4. **如需客户补充信息**：可标记为“待补充” [S1]。\n\n需要说明的是，以上只是状态变更规则；某一具体工单的实际状态，以售后系统的实际查询结果为准，不能仅凭规则推测 [S1]。本版本无法查询工单状态，如需确认请通过售后系统查看。",
+      "sources": [
+        {
+          "citation": "S1",
+          "chunk_id": "service:2",
+          "title": "售后服务与工单规则（虚构企业）",
+          "filename": "service.md",
+          "text": "售后服务与工单规则（虚构企业）\n工单状态\n新工单状态为待处理。客服受理后变更为处理中，完成处理后变更为已解决。如果需要客户补充信息，可标记为待补充。只有售后系统的实际查询结果能够证明工单状态，不能凭知识库规则推测某一工单的状态。",
+          "score": 0.0164
+        },
+        {
+          "citation": "S2",
+          "chunk_id": "service:1",
+          "title": "售后服务与工单规则（虚构企业）",
+          "filename": "service.md",
+          "text": "售后服务与工单规则（虚构企业）\n提交售后工单\n若经过常规排查仍无法解决，应收集产品型号、故障现象、已尝试的排查步骤和联系方式。客户确认信息后，客服可提交售后工单。禁止在工单记录中保存支付密码或完整银行卡号码。",
+          "score": 0.0161
+        },
+        {
+          "citation": "S3",
+          "chunk_id": "service:3",
+          "title": "售后服务与工单规则（虚构企业）",
+          "filename": "service.md",
+          "text": "售后服务与工单规则（虚构企业）\n保修说明\n本演示知识库没有提供具体保修期限或退款承诺。客户询问保修时，应引导其查看实际购买凭证、商品页面或联系官方客服，不得编造期限或承诺退款。",
+          "score": 0.0158
+        }
+      ],
+      "mode": "milvus",
+      "retrieval_strategy": "hybrid",
+      "retrieval_ms": 290,
+      "generation_ms": 3397,
+      "token_usage": {
+        "input_tokens": 422,
+        "output_tokens": 204,
+        "total_tokens": 626
+      },
+      "latency_ms": 3686,
+      "citation_check": {
+        "cited": [
+          "S1"
+        ],
+        "invalid": [],
+        "has_citations": true,
+        "all_citations_exist": true
+      }
+    },
+    {
+      "id": "H05",
+      "split": "holdout",
+      "question": "E3 普通耳机放进盒子还是充不上电，怎样检查？",
+      "relevant_chunk_ids": [
+        "earbuds-e3:2"
+      ],
+      "expected_answer": "检查盒子电量和充电触点接触，使用干燥软布清洁触点。",
+      "status": "ok",
+      "answer": "针对 **E3 普通版**，按以下顺序检查：\n\n1. **检查充电盒剩余电量**：确认充电盒本身有电，再放入耳机观察是否充电 [S1]。\n2. **检查接触情况**：确认耳机与充电盒内的充电触点接触良好，摆放到位 [S1]。\n3. **清洁触点**：用干燥软布清洁耳机及充电盒的充电触点，去除污渍后重新放入测试 [S1]。\n\n补充说明：知识库中关于充电盒指示灯和白灯闪烁的含义来自 **E3 Pro** 手册 [S2]，不能直接套用到 E3 普通版；证据中也未提供 E3 普通版的指示灯规则。若完成以上检查仍无法充电，建议联系售后进一步确认，但本版本无法查询工单或创建工单。",
+      "sources": [
+        {
+          "citation": "S1",
+          "chunk_id": "earbuds-e3:2",
+          "title": "E3 无线蓝牙耳机使用手册（虚构产品）",
+          "filename": "earbuds-e3.md",
+          "text": "E3 无线蓝牙耳机使用手册（虚构产品）\n耳机充电异常\n检查充电盒剩余电量，确认耳机与充电触点接触良好。\n使用干燥软布清洁充电触点。",
+          "score": 0.0162
+        },
+        {
+          "citation": "S2",
+          "chunk_id": "earbuds-e3-pro:3",
+          "title": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）",
+          "filename": "earbuds-e3-pro.md",
+          "text": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）\n充电盒指示灯\nE3 Pro 充电盒白灯常亮表示充电完成，白灯缓慢闪烁表示正在充电。如果指示灯完全不亮，先检查充电盒电量和线缆连接；不要自行拆卸电池。",
+          "score": 0.016
+        },
+        {
+          "citation": "S3",
+          "chunk_id": "earbuds-e3-pro:2",
+          "title": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）",
+          "filename": "earbuds-e3-pro.md",
+          "text": "E3 Pro 无线蓝牙耳机使用手册（虚构产品）\n配对故障 P02\nE3 Pro 出现 P02 提示表示配对记录冲突。请先在手机中删除旧的 E3 Pro 蓝牙记录，然后将两只耳机放回充电盒，按使用说明重新进入配对模式。若提示仍出现，联系售后并提供 P02 错误码。",
+          "score": 0.0159
+        }
+      ],
+      "mode": "milvus",
+      "retrieval_strategy": "hybrid",
+      "retrieval_ms": 312,
+      "generation_ms": 2759,
+      "token_usage": {
+        "input_tokens": 414,
+        "output_tokens": 380,
+        "total_tokens": 794
+      },
+      "latency_ms": 3071,
+      "citation_check": {
+        "cited": [
+          "S1",
+          "S2"
+        ],
+        "invalid": [],
+        "has_citations": true,
+        "all_citations_exist": true
+      }
+    },
+    {
+      "id": "H06",
+      "split": "holdout",
+      "question": "X7 Pro 支持 Wi-Fi 7 无线网络吗？",
+      "relevant_chunk_ids": [],
+      "expected_answer": "现有文档不包含 Wi-Fi 7 规格，无法确认。",
+      "status": "ok",
+      "answer": "无法确认。现有知识库中“X7 Pro”的资料只涉及 USB-C 多功能扩展坞，包括视频输出兼容性、PD 输入功率和 V07 错误码，没有任何关于无线网络或 Wi‑Fi 规格的说明，因此不能判断它是否支持 Wi‑Fi 7 [S1][S2][S3]。\n\n另外请确认您询问的是哪类产品：证据中的 X7 Pro 是扩展坞，本身并不涉及 Wi‑Fi 能力 [S1]。如果您指的是手机、路由器等其他 X7 Pro 型号，请提供具体产品类型或型号全称，以便核对对应规格。",
+      "sources": [
+        {
+          "citation": "S1",
+          "chunk_id": "hub-x7-pro:1",
+          "title": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7-pro.md",
+          "text": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）\n视频输出兼容性\nX7 Pro 的 HDMI 视频输出需要电脑 USB-C 接口支持 DisplayPort Alt Mode 或兼容的视频输出功能。如显示器无法显示画面，先确认电脑接口和显示器输入源，再换用已验证正常的 HDMI 线缆。X7 Pro 的规格不能套用到普通版 X7。",
+          "score": 0.0164
+        },
+        {
+          "citation": "S2",
+          "chunk_id": "hub-x7-pro:2",
+          "title": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7-pro.md",
+          "text": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）\nPD 输入功率\nX7 Pro 的 USB Power Delivery 输入功率上限为 140W，实际供给电脑的功率取决于适配器、线缆以及电脑支持的充电协议。为保证兼容性，应选择符合设备要求的适配器和线缆。普通版 X7 的功率规格与 Pro 版本不同。",
+          "score": 0.0161
+        },
+        {
+          "citation": "S3",
+          "chunk_id": "hub-x7-pro:3",
+          "title": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）",
+          "filename": "hub-x7-pro.md",
+          "text": "X7 Pro USB-C 多功能扩展坞使用手册（虚构产品）\n视频故障 V07\nX7 Pro 出现 V07 错误码表示显示连接协商失败。请确认显示器已开启并选择正确的 HDMI 输入源，断开扩展坞后重新连接，再尝试更换 HDMI 线。仍出现 V07 时，记录电脑型号、显示器型号与错误码并联系售后。",
+          "score": 0.0157
+        }
+      ],
+      "mode": "milvus",
+      "retrieval_strategy": "hybrid",
+      "retrieval_ms": 317,
+      "generation_ms": 1539,
+      "token_usage": {
+        "input_tokens": 490,
+        "output_tokens": 180,
+        "total_tokens": 670
+      },
+      "latency_ms": 1855,
+      "citation_check": {
+        "cited": [
+          "S1",
+          "S2",
+          "S3"
+        ],
+        "invalid": [],
+        "has_citations": true,
+        "all_citations_exist": true
+      }
+    }
+  ]
+}

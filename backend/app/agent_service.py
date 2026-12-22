@@ -12,7 +12,7 @@ from langgraph.types import Command
 
 from .agent import build_agent
 from .tickets import TicketDraft
-from .tool_demo import build_model
+from .models import build_chat_model
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ class AgentSessionService:
 
     @classmethod
     def from_settings(cls, settings, retriever):
-        return cls(build_model(settings), retriever)
+        return cls(build_chat_model(settings, tool_calling=True), retriever)
 
     def _prune(self):
         now = monotonic()

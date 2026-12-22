@@ -1,4 +1,9 @@
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
 .venv/
 __pycache__/
 *.py[cod]

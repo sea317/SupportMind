@@ -8,11 +8,12 @@ from threading import Lock
 
 # 从 FastAPI 导入应用类、HTTP 异常类和请求对象
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 # 从 pydantic 导入数据模型基类、字段约束和字符串约束
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 # 导入数据目录常量和配置类，用于定位文档及确定运行模式
-from .config import DATA_DIR, Settings
+from .config import BACKEND_DIR, DATA_DIR, Settings
 # 导入两种检索器实现（内存演示 / Milvus 向量库）和文档加载函数
 from .knowledge import DemoRetriever, MilvusRetriever, load_chunks
 # 导入 BM25 和 RRF 混合检索器。
@@ -24,6 +25,8 @@ from .agent_service import AgentSessionService, AgentServiceError
 
 # 创建本模块专属的 logger，使日志能标明来源模块
 logger = logging.getLogger(__name__)
+# 前端构建产物不提交 Git；存在时可由 FastAPI 直接服务。
+FRONTEND_DIST = BACKEND_DIR.parent / "frontend" / "dist"
 
 
 # 聊天请求模型：校验前端调用 POST /api/chat 时提交的参数
@@ -64,6 +67,10 @@ class ChatResponse(BaseModel):
     retrieval_strategy: Literal["demo", "dense", "hybrid"]
     # 本次请求的处理耗时（毫秒）
     latency_ms: int
+    retrieval_ms: int
+    generation_ms: int
+    # 缺失时为 null；仅指聊天模型 Token，不包含 Embedding API。
+    token_usage: dict[str, int] | None = None
 
 
 # Agent 接口单独定义消息与审批参数，客户端不能传入待执行的 SQL 或修改草稿。
@@ -189,6 +196,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return agent_service(request).approve(payload.session_id, payload.approval_id, payload.decision)
         except AgentServiceError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    # 必须在所有 API 路由之后挂载前端，避免静态路由截获 /api 和 /docs。
+    if (FRONTEND_DIST / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
 
     # 返回构建完成的应用实例
     return app

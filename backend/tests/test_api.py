@@ -103,3 +103,14 @@ def test_switch_dense_and_hybrid_without_api(monkeypatch):
                 assert result['sources'][0]['score'] == 0.9
 
     assert counters == {'dense': 1, 'model': 1, 'closed': 1}
+
+
+def test_built_frontend_is_served_without_hiding_api(tmp_path, monkeypatch):
+    import app.main as main_module
+    (tmp_path / 'index.html').write_text('<h1>SupportMind deployed</h1>', encoding='utf-8')
+    monkeypatch.setattr(main_module, 'FRONTEND_DIST', tmp_path)
+    with TestClient(create_app(Settings())) as client:
+        page = client.get('/')
+        assert page.status_code == 200 and 'SupportMind deployed' in page.text
+        assert client.get('/api/health').json()['status'] == 'ok'
+        assert client.get('/docs').status_code == 200

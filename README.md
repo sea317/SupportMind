@@ -1,209 +1,244 @@
-# SupportMind | 企业智能售后助手
+# SupportMind · 企业智能售后助手
 
-面向消费电子产品的 AI 应用开发求职项目。当前为 **Day 3 阶段：RAG + LangChain Agent + MySQL 工单审批**，仅供本机教学演示，非生产系统。
+面向消费电子产品的 AI 应用开发实践项目。结合知识库检索、结构化业务数据与可审批的 Agent，将产品咨询、故障排查、售后工单申请串联为完整的用户流程。
 
-知识库咨询支持 Dense 与加权 Hybrid 检索、回答及引用；Agent 工作台支持多轮消息、知识库工具、产品与工单查询、经用户明确批准的工单创建。开发集与留出集检索对照结果已保存。
+> 独立开发的本机演示项目；产品型号、规格、FAQ 和联系信息均为虚构示例，不代表任何真实品牌。系统未实现身份认证与生产级权限隔离，不应公开部署。
 
-> 示例知识库中的 X7 扩展坞、C65 充电器、售后规则均为虚构，不代表任何真实品牌。
+## 1. 核心功能
 
-## 01 / 第一次运行（Windows PowerShell）
+- **知识库问答：** Markdown 章节分块、BGE-M3 向量化、Milvus 检索、回答引用与证据展示；支持 Dense 和 Hybrid 策略切换。
+- **检索优化：** 中文 bigram + BM25、加权 RRF（Dense 0.7 / BM25 0.3）；保留等权方案用于实验对照。
+- **智能售后 Agent：** LangChain `create_agent()` + Middleware，自动选择知识库检索、产品查询、工单查询与创建工具。
+- **人工审批：** 多轮会话、HITL 暂停与恢复，明确批准后才能写入 MySQL；一次性审批 ID、服务端锁、唯一请求键与数据库事务防止同一批准重复写入。
+- **效果评估：** 标注问答集、检索 Hit@K / Recall@K / MRR@K、生成回答与证据核对、真实响应耗时及聊天模型 Token 记录。
 
-建议 Python 3.11、Node.js 20 或 22。先在两个独立终端启动后端与前端。无需先申请 API Key；默认的 `demo` 模式用于检查接口和界面，**不是大模型 RAG**。
+## 2. 技术栈与架构
 
-**终端 A — 后端**
+| 层级 | 技术 |
+|---|---|
+| 前端 | Vue 3、Vite、JavaScript |
+| 后端 | Python 3.12、FastAPI、Pydantic、Uvicorn |
+| AI | LangChain、OpenAI 兼容聊天/Embedding API、Tool Calling、Middleware |
+| 检索 | BGE-M3、Milvus、BM25、RRF |
+| 业务数据库 | MySQL 8.x、PyMySQL、参数化 SQL、事务 |
+| 工程 | Pytest、Git、Python 依赖锁文件、npm 锁文件、单端口本机启动 |
 
-```powershell
-cd 'E:\项目\SupportMind\backend'
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```mermaid
+graph TD
+    V[Vue 3 工作台] --> F[FastAPI]
+    F --> R[RAGService]
+    F --> A[AgentSessionService]
+    R --> H[Dense / Weighted Hybrid]
+    A --> L[LangChain Agent + Middleware]
+    L --> H
+    H --> M[(Milvus 向量库)]
+    H --> B[BM25 内存索引]
+    R --> C[LLM]
+    L --> C
+    L --> T[产品 / 工单查询]
+    L --> P[人工确认]
+    T --> D[(MySQL)]
+    P --> D
 ```
 
-如果 `py -3.11` 不可用，先用 `python --version` 确认自己安装的 Python 版本，再用 `python -m venv .venv`。如果已有 `.env`，不要再次覆盖；保留配置。
+RAG 检索器实现统一的 `Retriever` 协议，避免生成逻辑与具体检索算法耦合。Agent 复用已初始化的 Hybrid 检索器，而不是为每次工具调用重新建库。
 
-打开 http://127.0.0.1:8000/docs ，看到 Swagger 即可测试 API。
+## 3. 实测效果
 
-**终端 B — Vue 3 前端**
+开发集 14 题（12 题有答案），留出集 6 题（5 题有答案）；18 个知识片段。无答案问题不计入检索指标。
+
+| 策略 | 开发集 Hit@3 | 开发集 Recall@3 | 开发集 MRR@3 | 留出集 MRR@3 |
+|---|---:|---:|---:|---:|
+| Dense | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| 等权 RRF | 1.0000 | 1.0000 | 0.9028 | 0.9000 |
+| 加权 RRF (0.7/0.3) | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+
+采用开发集调权后冻结参数，留出集 MRR@3 相比等权方案提高至 1.0；与 Dense 并列，未观察到相对 Dense 的提升。具体退化案例、两路原始排名及实验限制见 [检索评估记录](backend/evaluation/analysis_dev.md)。
+
+生成阶段实测（加权 Hybrid、6 道留出题）：
+
+| 指标 | 结果 |
+|---|---:|
+| 请求成功 | 6/6 |
+| 可回答题包含引用 | 5/5 |
+| 答案出现无效引用编号 | 0/6 |
+| 核心答案正确（AI 辅助逐题核对） | 5/5 |
+| 严格证据忠实（AI 辅助逐题二元核对） | 4/6 |
+| 无答案问题正确拒答 | 1/1 |
+| P50 / P95 端到端延迟 | 3.379 s / 5.771 s |
+| 聊天模型总 Token | 4,607 |
+
+详见 [生成评估记录](backend/evaluation/analysis_answers.md) 与 [原始实验结果](backend/evaluation/results/)。以上均来自小型人工构造数据集，不是生产准确率、并发性能或独立人工专家评估，Token 不包含 Embedding 调用。
+
+## 4. 本地运行
+
+### 环境
+
+- Windows x64（开发验证 Python 3.12.10）；Node.js 20 或 22；Git。
+- 已启动的 MySQL 8.0/8.4（本机 3306）和 Milvus Standalone（本机 19530）。数据库安装方式可参考官方 [MySQL 文档](https://dev.mysql.com/doc/refman/8.4/en/) 与 [Milvus 文档](https://milvus.io/docs)。
+- 真实 RAG 需要一个支持 OpenAI 兼容 Chat Completions 的聊天模型服务，以及一个兼容 Embedding 服务；两者可以来自不同服务商。
+
+### 4.1 Python 依赖与配置（首次环境）
+
+在项目根目录打开 PowerShell：
 
 ```powershell
-cd 'E:\项目\SupportMind\frontend'
-npm install
-npm run dev
+py -3.12 -m venv .venv
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+& $py -m pip install -r backend\requirements.lock.txt
+if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
 ```
 
-打开 http://127.0.0.1:5173 ，点击「X7 扩展坞」问题，按「检索并回答」。期望看到检索片段、来源编号和耗时。Vite 开发服务器将 `/api` 代理到后端 8000 端口，不需要额外配置 CORS。
+`requirements.lock.txt` 根据已安装 Windows / Python 3.12 环境解析并锁定完整项目依赖；其他 Python 或操作系统使用 `backend/requirements.txt` 重新解析。锁定文件不是跨平台 wheel 安装保证。已有环境不必重新创建虚拟环境。
 
-## 02 / 切换真实模型与 Milvus
-
-先准备一个**可访问的 Milvus Standalone 实例**（已有环境直接复用；不要把 Milvus Lite 当作 Windows 本地服务）。用既有的 Milvus 客户端验证连接，确保服务能访问 19530 端口。没有 Milvus 时，可以按 [Milvus 官方文档](https://milvus.io/docs) 安装 Standalone（Docker）或使用兼容的云服务。
-
-然后修改 `backend/.env`：
+编辑 `backend/.env`，按实际账户填写以下配置（仅为示例）：
 
 ```dotenv
 RAG_MODE=milvus
-LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+TOP_K=3
+LLM_BASE_URL=https://api.deepseek.com
 LLM_API_KEY=你的聊天模型密钥
-LLM_MODEL=qwen-plus
-EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-EMBEDDING_API_KEY=你的向量模型密钥
-EMBEDDING_MODEL=text-embedding-v3
+LLM_MODEL=deepseek-v4-flash
+EMBEDDING_BASE_URL=https://api.siliconflow.cn/v1
+EMBEDDING_API_KEY=你的Embedding密钥
+EMBEDDING_MODEL=Pro/BAAI/bge-m3
 MILVUS_URI=http://localhost:19530
 MILVUS_TOKEN=
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_DATABASE=supportmind
+MYSQL_USER=supportmind_app
+MYSQL_PASSWORD=你设置的项目账号密码
 ```
 
-上面以兼容 OpenAI 接口的 Qwen 模型服务和 Embedding 服务为示例，具体模型名、可用权限、服务区域和 URL 以你的服务商控制台为准。若使用 DeepSeek 等没有 Embedding 接口的模型服务，聊天和 Embedding 应分别配置。Milvus 有认证时填写 Token。不要把真实密钥写入 README 或发到 GitHub；`.gitignore` 已排除 `.env`。
+模型名称和服务权限以账户控制台为准，聊天与 Embedding 密钥可不同。DeepSeek 官方兼容接口在 Agent 工具调用模式下关闭 thinking，以兼容多轮工具消息。真实 Key、密码只保留在本地 `.env`，不提交 Git。也可设置 `RAG_MODE=demo` 进行无模型调用的词面检索演示，demo 不支持 Web Agent。
 
-停止后端（Ctrl+C），重新运行 `uvicorn` 命令。在 `milvus` 模式下，启动时加载 Markdown 文档，按标题和段落分块；首次根据 Embedding 模型与文档内容创建 Milvus collection（向量维度由实际向量长度决定），随后复用对应索引。修改文档或 Embedding 模型会创建新的 collection，旧 collection 不会自动删除。
+### 4.2 MySQL 业务库初始化
 
-若后端无法启动，优先排查：
+在 Navicat 管理员查询窗口执行 [backend/sql/bootstrap.sql](backend/sql/bootstrap.sql) 的建库语句，并按文件注释创建本机专用项目账号、授予该业务库 `SELECT、INSERT、UPDATE、CREATE、REFERENCES` 权限。将账号及密码写入 `.env`；已有账户只需补足缺失权限，不必重新创建。勿保存包含真实密码的 SQL 脚本。
 
-- `MILVUS_URI` 与 Token 是否正确，Milvus 服务是否就绪。
-- 两个 API Key、模型名、API Base URL 是否正确，Embedding 模型是否有权限。
-- 终端里是否出现依赖版本、网络或模型调用问题。
+随后运行（使用上一步 PowerShell 中的 `$py`，或已激活虚拟环境的 `python`）：
 
-不要为了掩盖错误而自动退回 demo。真实模式失败应当明确修复。
+```powershell
+cd backend
+& $py -m app.database
+& $py -m app.tickets
+cd ..
+```
 
-## 03 / API 验收
+初始化会创建 `products` 和 `tickets` 表，并写入五个示例产品。重复初始化不会重复插入同型号数据，也不会删除历史工单。真实模式首次启动会向量化知识片段并创建 Milvus collection；语料和模型不变时复用对应集合。
+
+### 4.3 前端构建与单端口运行（推荐演示）
+
+```powershell
+cd frontend
+npm ci
+npm run build
+cd ..
+.\scripts\start.ps1
+```
+
+浏览器访问 **http://127.0.0.1:8000/**（Swagger：`http://127.0.0.1:8000/docs`）。FastAPI 在注册 API 后挂载 `frontend/dist`，无需启动 Vite，也无需额外 CORS。`start.ps1` 自动选择根目录或 backend 中的虚拟环境，检查配置信息与构建目录；MySQL 与 Milvus 需提前启动。
+
+若 PowerShell 不允许执行脚本，可手动启动：
+
+```powershell
+cd backend
+& $py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+### 4.4 开发模式（前后端热更新）
+
+后端终端在 `backend` 目录（已激活虚拟环境）：
+
+```powershell
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+前端另开终端，在 `frontend` 目录：
+
+```powershell
+npm ci
+npm run dev
+```
+
+浏览器访问 `http://127.0.0.1:5173`。Vite 将 `/api` 转发到 FastAPI 8000 端口。
+
+## 5. 功能演示与验收
+
+1. 「知识库咨询」询问“我的 X7 扩展坞连接显示器后无画面”，切换 Dense / Hybrid 对照证据。
+2. 「Agent 售后助手」询问“X7 和 X7 Pro 的 PD 输入上限分别是多少”，观察 `query_product` 返回 100W 与 140W。
+3. 输入“普通 E3 怎样重新配对”，观察 `search_knowledge` 的原文证据。再输入“还是连不上”，验证多轮对话。
+4. 输入“请为 X7 创建测试工单，故障显示器黑屏，已尝试更换 HDMI 线，测试联系方式 demo@example.com”。待审批时在 Navicat 查看尚未新增工单；点确认后记录 MySQL 返回的工单编号。另试取消，确认没有额外记录。
+5. 点击实际工单编号旁的查询按钮，查看真实状态。已创建工单重启后端后仍保存在 MySQL。
+
+接口概览：
 
 | 方法 | 路径 | 功能 |
 |---|---|---|
-| GET | `/api/health` | 系统状态、运行模式、片段数 |
-| GET | `/api/documents` | 示例文档名称、片段统计 |
-| POST | `/api/chat` | 单轮问答与检索证据 |
+| GET | `/api/health` | 运行模式、片段数 |
+| GET | `/api/documents` | 知识库目录 |
+| POST | `/api/chat` | 单轮 RAG，指定 `retrieval_strategy`（dense/hybrid）与 Top-K |
+| POST | `/api/agent/chat` | Agent 多轮对话，使用可选 `session_id` |
+| POST | `/api/agent/approve` | 按 `session_id`、`approval_id`、`decision` 恢复审批 |
 
-在 Swagger 的 `POST /api/chat` 输入：
+## 6. 测试与复现实验
 
-```json
-{"question":"X7 USB-C 扩展坞连接显示器没有画面，怎么解决？","top_k":3,"retrieval_strategy":"hybrid"}
-```
-
-`retrieval_strategy` 允许 `dense`（默认）或 `hybrid`。真实模式下可在网页下拉框切换两种策略，Hybrid 默认每路召回至少 10 个候选，再用加权 RRF（常数 60，Dense 0.7 / BM25 0.3）融合取最终 Top-K。网页和 API 均使用 `app/hybrid.py` 中的默认 Dense 权重。demo 模式仅支持原有本地词面检索，不能使用 Hybrid。
-
-响应字段：`answer`（答案）、`sources`（候选文档片段，含编号、文件名、文本与得分）、`mode`（demo/milvus）、`retrieval_strategy`（实际执行：demo/dense/hybrid）、`latency_ms`（后端处理耗时）。Dense 得分是余弦相似度，Hybrid 得分是 RRF 排名融合分数，两者不能直接比较，更不代表回答正确率；候选证据也不一定全部被生成模型引用。
-
-**测试命令**（另一个终端，位于 backend）：
+在已激活虚拟环境的 backend 目录：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-测试覆盖健康检查/文档列表、检索与引用、空检索、非法输入、BM25、RRF 和 API 策略切换。测试使用 demo 或模拟真实检索与生成客户端，不消耗模型 API Token。真实 Milvus + LLM 仍需手动联调。
-
-可单独运行 BM25 观察排名（不访问网络）：
-
-```powershell
-python -m app.bm25 "E3 耳机单次续航多久？"
-```
-
-**当前验证状态：** Day 1 真实 RAG 网页已通过开发者本地联调；Day 2 加权 RRF 的开发集、留出集真实对照均已完成，详见 `backend/evaluation/analysis_dev.md`，开发者确认当时全量测试通过。Day 3 MySQL 产品查询及 LangChain Agent 只读工具调用已实测成功；开发者确认新版 Agent 网页全部功能正常。最新全量 pytest 和前端构建结果待确认。
-
-**前端构建检查**（frontend）：
-
-```powershell
-npm run build
-```
-
-## 04 / 检索效果评估
-
-知识库包含 X7、X7 Pro、E3、E3 Pro 等相似型号。`backend/evaluation/questions.json` 包含 20 条手工构建的带相关片段标注的问题，分为开发集（dev）14 条和留出集（holdout）6 条，其中 3 条无答案问题单独用于拒答测试。
-
-在 backend 目录、已激活 Python 虚拟环境并配置真实 Milvus 与 Embedding 服务时执行：
-
-```powershell
+python -m pytest -v
 python -m app.evaluate --split dev --top-k 3
+python -m app.evaluate --split holdout --top-k 3
+python -m app.evaluate_answers --split holdout --strategy hybrid --top-k 3
 ```
 
-每题仅执行一次真实 Dense 候选查询（消耗 Embedding 调用，不使用聊天模型），对照三种方案：`dense`（取共享结果前 K）、`hybrid_equal`（旧版等权 RRF，权重 1/1）、`hybrid_weighted`（默认 0.7/0.3 加权 RRF，与网页一致）。使用同一组 Dense/BM25 候选，输出 Hit@K、Recall@K、MRR@K、平均检索耗时及两路原始排名与逐题结果，并保存到 `backend/evaluation/results/`。耗时包含共有的候选查询，两个 Hybrid 分别额外计入 BM25 与自己的 RRF；不等于网页端到端响应时间。无答案问题不计入检索指标。
+- Pytest 使用 demo、模拟模型或数据库连接，无需真实模型密钥。覆盖检索、指标、API、MySQL 参数化操作、HITL、一次性审批和会话状态等。
+- 检索对照每题只执行一次共享 Dense 候选检索，不调用聊天模型。`--dense-weight` 可在开发集测试其他权重，确定后再运行留出集。
+- 生成评估会调用真实模型，保存答案、引用检查、延迟、Token 及待核对 CSV；不自动宣称回答准确率。
+- 前端构建：在 frontend 执行 `npm run build`。
 
-可用 `--dense-weight 0.8` 在开发集上测试其他权重（BM25 权重自动为 0.2），仅影响本次评估，不修改网页默认配置。初次等权实验真实记录见 `backend/evaluation/analysis_dev.md`。调参仅使用 dev，确定策略和权重后再执行 `python -m app.evaluate --split holdout --top-k 3`（必要时传入已选权重）观察留出集结果。不要预设混合检索一定更好。
-
-## 05 / MySQL 与只读 Tool Calling 教学实验
-
-使用 MySQL 8.0/8.4 和 PyMySQL 保存结构化产品、后续工单数据；Milvus 仍负责知识库向量检索。
-
-1. 在 Navicat 使用管理员连接运行 `backend/sql/bootstrap.sql` 中的建库语句，并按注释创建一个本机专用账户、授权 `supportmind.*`（使用自行设置的密码）；不要保存或提交包含真实密码的 SQL 文本。
-2. 在 PyCharm 已激活虚拟环境的 backend 目录执行 `python -m pip install -r requirements.txt`。MySQL 8.x 默认认证需支持 RSA，依赖使用 `PyMySQL[rsa]`。
-3. 在原有 `backend/.env` **追加** `MYSQL_HOST=127.0.0.1`、`MYSQL_PORT=3306`、`MYSQL_DATABASE=supportmind`、`MYSQL_USER=你的项目账户`、`MYSQL_PASSWORD=你的本地密码`，不要用模板覆盖原先模型和 Milvus 配置。
-4. 执行 `python -m app.database`，创建 products 表并幂等写入 5 个虚构产品。刷新 Navicat 查看数据。
-5. 执行 `python -m app.tool_demo "X7 Pro 扩展坞的 PD 输入功率上限是多少瓦？"`。观察模型返回 `tool_calls`、Python 查询 MySQL 的 JSON 结果、模型根据工具结果生成的自然语言答案。此演示不使用 Milvus，通常发起两次聊天模型调用；尚未接入网页或工单写入。
-
-数据库和工具的自动化测试使用模拟连接/函数，不连接真实数据库：`python -m pytest tests/test_database.py tests/test_agent_tools.py -v`。真实 MySQL 连库与单轮 DeepSeek Tool Calling 已在开发者电脑验收。DeepSeek 官方兼容 API 的教学工具调用使用非思考模式，避免多轮工具调用时需要额外回传 `reasoning_content`。
-
-**LangChain Agent 主实现：** 安装更新后的 requirements 后，执行 `python -m app.agent "X7 和 X7 Pro 的 PD 输入功率上限分别是多少？"`。使用 `create_agent()` 自动编排模型和工具循环，通过 `ModelCallLimitMiddleware`（每次最多 5 次模型调用）、`ToolCallLimitMiddleware`（每次最多 8 个工具调用）及自定义 `handle_tool_error` 限制调用并隐藏内部错误。测试命令：`python -m pytest tests/test_langchain_agent.py -v`。此只读 Agent 已在开发者电脑通过运行及测试。
-
-**人工确认工单实验：** 对于此前创建的项目专用 MySQL 账户，在 Navicat 管理员连接补授 `GRANT REFERENCES ON supportmind.* TO 'supportmind_app'@'127.0.0.1';`（外键依赖 products 表；若使用其他账户则替换对应名称和主机）。在 backend 执行 `python -m app.tickets` 创建工单表，随后运行：
-
-```powershell
-python -m app.agent --tickets "请为X7创建测试工单，故障：显示器黑屏，已尝试更换HDMI线，测试联系方式：demo@example.com"
-```
-
-`HumanInTheLoopMiddleware` 会在 `create_ticket` 调用前暂停，终端展示实际草稿参数。输入 `yes` 才批准写入，其余输入取消。`InMemorySaver` 保存本次运行状态，`Command(resume=...)` 使用相同 thread_id 恢复。只读查询不用审批；工单写入具有参数校验、产品外键、唯一请求键和事务，避免同一批准工具调用重试时重复插入。单次终端命令至多批准一次写入，未完成的审批在退出进程后不会保留。项目仅供本机教学演示，请使用虚构联系方式，不用于公共生产系统。测试：`python -m pytest tests/test_tickets.py tests/test_ticket_approval.py -v`；真实 MySQL 工单及 HITL 联调待确认。
-
-## 06 / Web Agent 与会话审批
-
-完成 MySQL 初始化，运行 `python -m app.tickets` 建表（若专用账号缺少外键创建权限，按 05 节补授 REFERENCES）。重启后端与前端，打开 `http://127.0.0.1:5173`，左侧选择「Agent 售后助手」。原有「知识库咨询」工作台独立保留。
-
-| 接口 | 作用 |
-|---|---|
-| `POST /api/agent/chat` | 发送问题（可选 session_id），返回最终回答或待审批草稿 |
-| `POST /api/agent/approve` | 发送 session_id、approval_id、decision（approve/reject），恢复被暂停的 Agent |
-
-Agent 通过 `search_knowledge` 复用已有加权 Hybrid Retriever，通过 `query_product`、`query_ticket` 读取 MySQL；`create_ticket` 必须经过 HITL。网页展示服务器返回的实际知识证据、工具记录、工单编号；审批仅传递决定和服务器签发的审批 ID，不传递新的草稿字段。服务端锁与一次性审批 ID 防止重复批准，同一工具调用的数据库唯一请求键防止重复插入。一个用户回合最多允许审批一个工单。
-
-会话采用进程内 checkpoint，30 分钟有效、本机最多 50 个会话；重启后端会清除聊天和未完成审批状态，已创建工单仍在 MySQL。非生产环境，不提供身份认证或跨用户权限系统；仅在本机 127.0.0.1 使用，不部署到公共网络。使用虚构产品和虚构联系方式。
-
-测试 `python -m pytest -v`，前端在 frontend 执行 `npm run build`。Agent 会话测试通过假模型验证停在确认前不写库、拒绝不写库、重复审批被拒、知识证据和多轮状态；真实模型/数据库/网页联调仍需开发者验收。
-
-## 07 / 代码地图
+## 7. 代码目录
 
 ```text
 SupportMind/
-├─ backend/
-│  ├─ app/
-│  │  ├─ config.py        # .env 读取、参数校验
-│  │  ├─ knowledge.py     # 分块；demo 词面检索；真实 Milvus 向量检索
-│  │  ├─ bm25.py          # BM25 词面检索
-│  │  ├─ hybrid.py        # RRF 融合与混合检索
-│  │  ├─ evaluate.py      # 检索对照评估与指标计算
-│  │  ├─ database.py      # MySQL 连接、产品表初始化、参数化 SQL
-│  │  ├─ tickets.py       # 工单数据校验、查询、幂等创建
-│  │  ├─ agent_tools.py   # 产品查询、工单查询和创建工具
-│  │  ├─ tool_demo.py     # Tool Calling 独立教学实验
-│  │  ├─ agent.py         # LangChain create_agent + Middleware 主实现
-│  │  ├─ agent_service.py # Web 会话、审批、工具记录及知识证据
-│  │  ├─ rag.py           # 策略选择、Prompt、证据格式化、LLM 调用
-│  │  └─ main.py          # FastAPI 路由、应用生命周期
-│  ├─ data/               # 虚构产品及售后 Markdown 文档
-│  ├─ evaluation/         # 标注问题集与实测结果
-│  ├─ sql/bootstrap.sql   # MySQL 新建业务库与账户说明
-│  ├─ tests/              # API、检索、指标、数据库与工具测试
-│  ├─ .env.example
-│  └─ requirements.txt
-├─ frontend/
-│  ├─ src/App.vue         # Vue 知识库问答及工作台切换
-│  ├─ src/AgentPanel.vue  # 多轮对话、工单确认、工具证据
-│  ├─ src/style.css
-│  ├─ src/main.js
-│  ├─ vite.config.js
-│  └─ package.json
-├─ .gitignore
-├─ 五天开发任务.md
-└─ README.md
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI 路由、生命周期与静态前端
+│   │   ├── config.py            # 环境变量与配置
+│   │   ├── models.py            # 统一聊天模型构建
+│   │   ├── knowledge.py         # 文档处理、Dense 检索
+│   │   ├── bm25.py              # 词面检索
+│   │   ├── hybrid.py            # 加权 RRF
+│   │   ├── rag.py               # 问答、来源、性能记录
+│   │   ├── database.py          # MySQL 产品数据
+│   │   ├── tickets.py           # 工单校验、查询、事务及幂等创建
+│   │   ├── agent_tools.py       # 知识库与业务工具
+│   │   ├── agent.py             # LangChain Agent + Middleware
+│   │   ├── agent_service.py     # 会话、审批、真实工具结果
+│   │   ├── evaluate.py          # 检索评估
+│   │   └── evaluate_answers.py  # 生成评估
+│   ├── data/                    # 虚构知识库
+│   ├── evaluation/              # 标注集、原始指标与分析报告
+│   ├── sql/bootstrap.sql        # 业务库初始化说明
+│   ├── tests/                   # 自动化测试
+│   ├── .env.example
+│   ├── requirements.txt
+│   └── requirements.lock.txt
+├── frontend/
+│   ├── src/App.vue              # RAG 页面和导航
+│   ├── src/AgentPanel.vue       # Agent 对话、审批与工具证据
+│   ├── src/style.css
+│   ├── package.json
+│   └── package-lock.json
+├── scripts/start.ps1            # 单端口本地启动
+├── docs/五天开发记录.md
+└── README.md
 ```
 
-真实模式的数据流：
+## 8. 工程边界与交付状态
 
-```text
-启动：Markdown -> Chunk -> Embedding -> Milvus；Chunk -> BM25 词频统计
-请求：Vue -> FastAPI -> Dense：Milvus Top-K
-                      或 Hybrid：Milvus 候选 + BM25 候选 -> RRF Top-K
-                      -> 证据组装 + Prompt -> Chat LLM
-                      -> 答案和候选引用 -> Vue
-```
-
-Agent 请求：Vue -> FastAPI -> create_agent + Middleware -> 查询知识库 / MySQL -> 必要时暂停审批 -> 用户确认或拒绝 -> 返回答案及实际工具结果。
-
-当前有意不包含动态上传知识库、持久化聊天历史、SSE、用户鉴权和评估面板。先验证业务闭环再考虑增强。
-
-下一步：按 [五天开发任务.md](五天开发任务.md) 完成 Agent 网页联调、生成效果核对和项目交付检查。
+- 会话和审批 checkpoint 仅保存在当前服务进程内，30 分钟有效、本机最多 50 个会话。重启会话丢失，但已写入的工单保持持久化；不支持多 Worker 或公开部署。
+- 数据库写入只允许预定义工具、参数校验及明确人工审批，不向模型开放任意 SQL。一次性审批 ID 防重复恢复；数据库唯一请求键防止同一工具调用的重复插入。并非跨不同请求的通用业务去重系统。
+- 模型输出和检索证据不等于已验证事实。尚未实现用户鉴权、持久化 checkpoint、并发压测、动态知识上传及生产监控。
+- 开发者已在 Windows 跑通真实 RAG、检索对照、MySQL Tool Calling、Agent 网页工单流程，并确认整合阶段的全量测试及前端构建通过。此次整理与新增静态部署、生成评估相关回归测试需重新运行；不将静态检查误记为新版本全量通过。

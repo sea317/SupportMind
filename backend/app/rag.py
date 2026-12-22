@@ -1,4 +1,4 @@
-"""The Day 1 RAG pipeline: retrieve, format evidence, generate."""
+"""RAG 业务服务：检索、证据组装、模型生成与指标记录。"""
 # 导入 json，用于把问题与证据序列化为模型输入
 import json
 # 导入性能计时器，用于统计请求耗时
@@ -8,6 +8,7 @@ from time import perf_counter
 from .config import Settings
 # 导入检索器接口类型，仅用于类型标注
 from .knowledge import Retriever
+from .models import build_chat_model
 
 # 系统提示词：约束模型的行为、引用方式和安全边界
 SYSTEM_PROMPT = """你是 SupportMind 的售后知识库助手。请用中文回答用户问题。
@@ -33,17 +34,8 @@ class RAGService:
         self.model = None
         # 仅在 milvus 模式下初始化大模型客户端
         if settings.mode == "milvus":
-            # 延迟导入 OpenAI 兼容聊天模型类
-            from langchain_openai import ChatOpenAI
-            # 创建聊天模型客户端，指向配置中的大模型服务
-            self.model = ChatOpenAI(
-                # 模型名称，参数固定（temperature=0）以保证输出稳定
-                model=settings.llm_model, api_key=settings.llm_api_key,
-                # 服务地址与确定性采样
-                base_url=settings.llm_base_url, temperature=0,
-                # 请求超时 45 秒，失败最多重试 1 次
-                timeout=45, max_retries=1,
-            )
+            # 统一构建模型，RAG 模式保留原有参数，确保已有对照实验口径不变。
+            self.model = build_chat_model(settings)
 
     # 回答入口：检索 → 组装来源 → 生成回答 → 统计耗时
     def answer(self, question: str, top_k: int | None = None,
@@ -64,7 +56,11 @@ class RAGService:
             raise ValueError("Unknown retrieval strategy")
 
         # 检索相关内容：优先使用请求指定的 top_k，否则用配置默认值。
+        retrieval_start = perf_counter()
         hits = active_retriever.search(question, top_k or self.settings.top_k)
+        retrieval_ms = round((perf_counter() - retrieval_start) * 1000)
+        generation_ms = 0
+        token_usage = None
         # 把命中结果转换为前端可直接使用的来源字典列表
         sources = [
             # 每条来源包含引用编号、块 ID、标题、文件名、原文与相似度
@@ -95,7 +91,14 @@ class RAGService:
             # 把问题与证据序列化为 JSON 字符串（保留中文不转义）
             payload = json.dumps({"question": question, "evidence": evidence}, ensure_ascii=False)
             # 调用模型：系统提示词约束行为，用户消息携带问题与证据
+            generation_start = perf_counter()
             response = self.model.invoke([SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=payload)])
+            generation_ms = round((perf_counter() - generation_start) * 1000)
+            # 仅记录服务商实际返回的 Token 统计，不估算或编造缺失数据。
+            usage = getattr(response, "usage_metadata", None)
+            if isinstance(usage, dict):
+                token_usage = {key: usage[key] for key in ("input_tokens", "output_tokens", "total_tokens")
+                               if isinstance(usage.get(key), int) and usage[key] >= 0} or None
             # 校验模型返回的是非空纯文本
             if not isinstance(response.content, str) or not response.content.strip():
                 # 返回内容异常时抛错，由上层转换为 502 响应
@@ -105,5 +108,7 @@ class RAGService:
         # 返回实际使用的检索策略，让前端正确解释得分。
         return {"answer": answer, "sources": sources, "mode": self.settings.mode,
                 "retrieval_strategy": actual_strategy,
+                "retrieval_ms": retrieval_ms, "generation_ms": generation_ms,
+                "token_usage": token_usage,
                 # 以毫秒为单位四舍五入耗时
                 "latency_ms": round((perf_counter() - start) * 1000)}

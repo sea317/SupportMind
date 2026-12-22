@@ -8,5 +8,7 @@ pytest>=8,<10
 httpx>=0.27,<1
 PyMySQL[rsa]>=1.1,<2
 langchain>=1.0,<2
+langchain-core>=1.0,<2
+pydantic>=2,<3
 # LangChain 人工审批需要的 checkpoint / Command 基础 API。
 langgraph>=1.0,<2
