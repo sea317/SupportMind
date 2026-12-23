@@ -13,3 +13,7 @@ dist/
 *.db
 .idea/
 .vscode/
+# Personal learning notes (not part of the public project)
+/docs/五天开发记录.md
+/五天开发任务.md
+/五天开发记录.md
